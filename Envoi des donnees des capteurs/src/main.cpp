@@ -7,6 +7,7 @@
 #include <SPI.h>
 #include <Adafruit_Sensor.h>
 #include <Adafruit_BME280.h>
+#include <esp_task_wdt.h>   // AJOUT : watchdog
 
 const char* ssid = "Freebox-CBEE5C"; // Pour partage de connection ou Wifi simple
 const char* PASSWORD = "46hx7q2w3nqmf2d6q7cv35"; // Mot de passe du Wifi simple
@@ -15,6 +16,9 @@ const char* EAP_IDENTITY = "joris.bultel@etu.univ-amu.fr"; // identifiant ENT co
 const char* EAP_PASSWORD = "AMUPryska13130-Luffy360*";
 const char* GROUP_KEY = "e81e6a27239bf334796bbbc4a9b1989a";
 const char* URL = "http://api.aircarto.fr/iut-amu/push";
+
+// AJOUT : date du dernier envoi accepté par le serveur
+unsigned long dernierEnvoiOk = 0;
 
 //Définition de l'objet BME280
 Adafruit_BME280 bme;
@@ -72,21 +76,34 @@ void connectWiFi() {
   while ( WiFi.status() != WL_CONNECTED && essais != 20) {
     essais += 1;
     delay(500);
+    esp_task_wdt_reset();   // AJOUT
     Serial.print(".");
   }
-  Serial.println();
-  Serial.println("Echec de la connection à eduoram");
 
   //Tentative de connection à l'autre Wifi si eduoram n'a pas fonctionnée
   if (WiFi.status() != WL_CONNECTED) {
+    Serial.println();
+    Serial.println("Echec de la connection à eduoram");
     esp_wifi_sta_wpa2_ent_disable();
     WiFi.begin(ssid,PASSWORD);
     Serial.print("Connection à "); Serial.println(ssid);
-    while (WiFi.status() != WL_CONNECTED) {
+    // MODIF : 20 tentatives maximum (avant : while sans limite, risque de blocage définitif)
+    int essais2 = 0;
+    while (WiFi.status() != WL_CONNECTED && essais2 != 20) {
+      essais2 += 1;
       delay(500);
+      esp_task_wdt_reset();   // AJOUT
       Serial.print(".");
     }
   }
+
+  // AJOUT : si aucun Wifi n'a marché, on sort. loop() rappellera connectWiFi() à la prochaine minute
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println();
+    Serial.println("Aucun Wifi disponible, nouvel essai dans 1 min");
+    return;
+  }
+
   // Connexion reussie
   Serial.println();
   Serial.print("\nConnecté au Wifi");
@@ -97,7 +114,8 @@ void connectWiFi() {
   Serial.println(" dBm");
 }
 
-void sendMeasure() {
+// MODIF : renvoie true seulement si le serveur a répondu avec un code 2xx
+bool sendMeasure() {
  bool PMValide = true;
  bool BMEValide = true;
  temp = bme.readTemperature();
@@ -115,17 +133,22 @@ void sendMeasure() {
 
   if (isnan(temp) || isnan(hum) == true) {
     BMEValide = false;
+    bme.begin(0x76);
   }
  // Création du Json
  String json = "{";
  json += "\"device_id\": \"" + WiFi.macAddress() + "\"";
 
- if (PMValide) {
-  json += ", \"pm1\": " + String(readPM(REG_PM1)) + ", ";
-  json += "\"pm25\": " + String(readPM(REG_PM25)) + ", ";
-  json += "\"pm10\": " + String(readPM(REG_PM10));
- }
-
+if (PMValide) {
+  float pm1  = readPM(REG_PM1);
+  float pm25 = readPM(REG_PM25);
+  float pm10 = readPM(REG_PM10);
+  if (pm1 >= 0 && pm25 >= 0 && pm10 >= 0) {
+    json += ", \"pm1\": " + String(pm1) + ", ";
+    json += "\"pm25\": " + String(pm25) + ", ";
+    json += "\"pm10\": " + String(pm10);
+  }
+}
  if (BMEValide) {
   json += ", \"temp\": " + String(temp) + ", ";
   json += "\"hum\": " + String(hum);
@@ -136,10 +159,12 @@ void sendMeasure() {
 
  //Connection HTTP
  HTTPClient http;
+ http.setTimeout(8000);   // AJOUT : ne jamais attendre le serveur indéfiniment
  http.begin(URL);
  http.addHeader("Content-Type", "application/json");
  http.addHeader("X-Group-Key", GROUP_KEY);
  int code = http.POST(json);
+ bool ok = (code >= 200 && code < 300);   // AJOUT : le serveur a bien reçu
  if (code > 0) {
  // Code HTTP reçu : afficher aussi le corps, il explique les erreurs.
  Serial.print("Reponse HTTP ");
@@ -151,6 +176,7 @@ void sendMeasure() {
  Serial.println(http.errorToString(code));
  }
  http.end();
+ return ok;   // AJOUT
 }
 
 void setup() {
@@ -160,23 +186,44 @@ void setup() {
   status = bme.begin(0x76); //Connection au BME280
 
   nextpmSerial.begin(115200, SERIAL_8E1, NEXTPM_RX, NEXTPM_TX);  // 8E1 : parité paire !
-  nextpm.begin(1, nextpmSerial);  
+  nextpm.begin(1, nextpmSerial);
+
+  // MODIF : watchdog 300 s (5 min). Si loop() reste bloquée plus de 5 min, l'ESP32 redémarre tout seul
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  esp_task_wdt_config_t wdt_config = { .timeout_ms = 300000, .idle_core_mask = 0, .trigger_panic = true };
+  esp_task_wdt_reconfigure(&wdt_config);
+#else
+  esp_task_wdt_init(300, true);
+#endif
+  esp_task_wdt_add(NULL);
 
   connectWiFi();
+  dernierEnvoiOk = millis();   // AJOUT
 }
 
 void loop() {
+  esp_task_wdt_reset();   // AJOUT
 
   // Verification reguliere de l'etat de la connexion
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("En ligne - IP : %s | RSSI : %d dBm\n", 
-                  WiFi.localIP().toString().c_str(), 
+    Serial.printf("En ligne - IP : %s | RSSI : %d dBm\n",
+                  WiFi.localIP().toString().c_str(),
                   WiFi.RSSI());
     Serial.println();
-    sendMeasure();
+    if (sendMeasure()) {            // MODIF
+      dernierEnvoiOk = millis();    // AJOUT
+    }
   } else {
     Serial.println("Perte de signal WiFi !");
     connectWiFi();
   }
-  delay(10000);
+
+  // MODIF : aucun envoi accepté depuis 30 min (Wi-Fi zombie, mémoire, etc.) -> redémarrage complet
+  if (millis() - dernierEnvoiOk > 30UL * 60UL * 1000UL) {
+    Serial.println("Aucun envoi reussi depuis 30 min : redemarrage");
+    delay(100);
+    ESP.restart();
+  }
+
+  delay(60000);   // MODIF : un envoi par minute (avant : 10 s)
 }
