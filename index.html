@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notre capteur · Qualité de l'air</title>
+<title>Air'ondelle · Qualité de l'air</title>
 <meta name="description" content="Qualité de l'air en direct : particules fines, température et humidité.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='20' r='5' fill='%230f766e'/%3E%3Ccircle cx='19' cy='12' r='3.2' fill='%230f766e'/%3E%3Ccircle cx='25' cy='21' r='2' fill='%230f766e'/%3E%3Ccircle cx='14' cy='6' r='1.5' fill='%230f766e'/%3E%3C/svg%3E">
 
@@ -178,35 +178,12 @@
   .tuile .extra { font-size: .78rem; color: var(--muted); min-height: 1.2em; }
   .spark { width: 100%; height: 28px; display: block; margin-top: 6px; }
 
-  /* ---------- Comparaison en cigarettes ---------- */
-  .titre-section p { margin: 0; color: var(--muted); }
-  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
-  .compare .carte { display: flex; flex-direction: column; gap: 8px; }
-  .compare .etiquette { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
-  .gros { font-family: var(--font-titre); font-weight: 800; font-size: 2.3rem; line-height: 1.1; }
-  .gros small { font-size: 1rem; font-weight: 600; color: var(--muted); font-family: var(--font); }
-  .cigs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 16px; }
-  .cig { position: relative; width: 58px; height: 10px; border-radius: 3px; border: 1px solid var(--muted); overflow: hidden; }
-  .cig i { position: absolute; inset: 0 auto 0 0; width: calc(var(--f) * 100%); background: linear-gradient(90deg, #cfc7b8, #f3eee3); }
-  .cig::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 20%; background: #e8a35c; opacity: .75; }
-  .cigs .plus { font-weight: 700; color: var(--muted); font-size: .9rem; }
-  .note { font-size: .8rem; color: var(--muted); margin-top: auto; }
-
   /* ---------- Graphes ---------- */
   .graphe { height: 300px; position: relative; }
   .graphe-titre { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
   .graphe-titre span { color: var(--muted); font-size: .84rem; }
 
-  /* ---------- Statistiques ---------- */
-  .stats-grille { display: grid; grid-template-columns: 190px 1fr; gap: 20px 28px; align-items: center; }
-  @media (max-width: 720px) { .stats-grille { grid-template-columns: 1fr; justify-items: center; } .stats-grille .table-scroll { justify-self: stretch; } }
-  .anneau {
-    --p: 0; width: 160px; height: 160px; border-radius: 50%; display: grid; place-items: center; position: relative;
-    background: conic-gradient(var(--l1) calc(var(--p) * 1%), var(--surface2) 0);
-  }
-  .anneau::before { content: ""; position: absolute; inset: 14px; background: var(--surface); border-radius: 50%; }
-  .anneau div { position: relative; text-align: center; font-size: .72rem; color: var(--muted); line-height: 1.25; padding: 0 22px; }
-  .anneau b { display: block; font-family: var(--font-titre); font-size: 1.9rem; color: var(--text); }
+  /* ---------- Tableaux ---------- */
   .table-scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-size: .92rem; }
   th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -251,9 +228,6 @@
   .legende-niveaux li { display: grid; grid-template-columns: 14px 90px 90px 1fr; gap: 10px; align-items: baseline; font-size: .92rem; }
   .legende-niveaux i { width: 14px; height: 14px; border-radius: 50%; align-self: center; }
   @media (max-width: 640px) { .legende-niveaux li { grid-template-columns: 14px 80px 80px; } .legende-niveaux li span:last-child { display: none; } }
-  details { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
-  summary { cursor: pointer; font-weight: 600; }
-  details p { margin-top: 8px; color: var(--muted); }
   ul.sources { margin: 0; padding-left: 20px; }
 
   footer { max-width: 1080px; margin: 0 auto; padding: 0 16px 36px; color: var(--muted); font-size: .84rem; }
@@ -269,7 +243,7 @@
   <div class="barre">
     <a class="marque" href="#aujourdhui" aria-label="Accueil">
       <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="9" cy="20" r="5"/><circle cx="19" cy="12" r="3.2"/><circle cx="25" cy="21" r="2"/><circle cx="14" cy="6" r="1.5"/></svg>
-      <span><b id="nom-projet">Notre capteur</b><small id="slogan"></small></span>
+      <span><b id="nom-projet">Air'ondelle</b><small id="slogan"></small></span>
     </a>
     <nav class="onglets" role="tablist" aria-label="Sections">
       <button role="tab" data-onglet="aujourdhui" aria-selected="true">Aujourd'hui</button>
@@ -324,12 +298,6 @@
     </div>
 
     <div class="tuiles" id="tuiles"></div>
-
-    <div class="titre-section">
-      <h2>Et si on respirait cet air… ?</h2>
-      <p>Une façon de se représenter la quantité de particules fines, calculée sur la <b>moyenne de la période choisie</b>.</p>
-    </div>
-    <div class="compare" id="comparaisons"></div>
   </section>
 
   <!-- ================= COURBES ================= -->
@@ -377,14 +345,6 @@
       <div class="axe-controles" data-graphe="graphe-hum"></div>
       <div class="graphe"><canvas id="graphe-hum"></canvas></div>
     </div>
-    <div class="carte">
-      <h2>Statistiques sur la période</h2>
-      <p class="petit muted" id="stats-info"></p>
-      <div class="stats-grille">
-        <div class="anneau" id="anneau"><div><b id="anneau-pct">–</b>du temps sous la valeur guide OMS (PM2.5 ≤ 15)</div></div>
-        <div class="table-scroll" id="stats"></div>
-      </div>
-    </div>
   </section>
 
   <!-- ================= LE PROJET ================= -->
@@ -396,7 +356,7 @@
         <div class="flux-fleche" aria-hidden="true">→</div>
         <div class="flux-etape"><b>Le serveur AirCarto</b><span>Reçoit et stocke les mesures</span></div>
         <div class="flux-fleche" aria-hidden="true">→</div>
-        <div class="flux-etape"><b>Cette page</b><span>Dessine les courbes et calcule les comparaisons</span></div>
+        <div class="flux-etape"><b>Cette page</b><span>Dessine les courbes et calcule le niveau de qualité de l'air</span></div>
       </div>
     </div>
     <div class="carte">
@@ -449,14 +409,8 @@
     </div>
 
     <div class="carte">
-      <h2>Comment est calculée la comparaison en cigarettes ?</h2>
-      <p>Les chercheurs de Berkeley Earth ont proposé une règle de pouce : respirer 22 µg/m³ de PM2.5 en moyenne équivaut, côté effets sur la santé, à fumer environ une cigarette par jour. Nous divisons la moyenne de la période par 22, puis multiplions par 365 pour l'année. Attention : cette règle est établie à partir de moyennes annuelles et reste une estimation très approximative. Elle sert surtout à se représenter l'impact, ce n'est pas un diagnostic médical. D'autres chercheurs rappellent que les particules d'origines différentes (diesel, industrie, tabac) ne sont pas toxiques de la même façon.</p>
-    </div>
-
-    <div class="carte">
       <h2>Sources</h2>
       <ul class="sources">
-        <li><a href="https://berkeleyearth.org/air-pollution-and-cigarette-equivalence" target="_blank" rel="noopener">Berkeley Earth : Air pollution and cigarette equivalence</a></li>
         <li><a href="https://www.airclim.org/who-air-quality-guidelines" target="_blank" rel="noopener">AirClim : résumé des lignes directrices OMS 2021 sur la qualité de l'air</a></li>
       </ul>
     </div>
@@ -477,15 +431,15 @@ const DEVICE_ID = "";  // adresse MAC d'une carte, ou "" pour toutes
 
 // Tout ce qui s'affiche dans l'onglet « Le projet » se règle ici.
 const PROJET = {
-  nom: "Notre capteur",
+  nom: "Air'ondelle",
   slogan: "L'air que l'on respire, en direct",
   lieu: "Remplacez ce texte par l'endroit où se trouve votre capteur.",
   lat: 43.2965, lon: 5.3698,   // à remplacer par les coordonnées du capteur (ici : Marseille)
   etapes: [
-    { date: "Étape 1", titre: "Le défi", texte: "Pourquoi nous avons voulu mesurer la qualité de l'air autour de nous." },
+    { date: "Étape 1", titre: "Le défi", texte: "Donner un critère de qualité sur l'air que l'on respire dans différents lieux de Marseille." },
     { date: "Étape 2", titre: "Le capteur", texte: "Une carte équipée d'un capteur de particules fines (PM1, PM2.5, PM10), de température et d'humidité." },
     { date: "Étape 3", titre: "L'envoi des données", texte: "La carte envoie ses mesures à intervalles réguliers au serveur AirCarto." },
-    { date: "Étape 4", titre: "Cette page", texte: "Courbes, verdict et comparaisons sont calculés en direct dans votre navigateur à partir de ces mesures." },
+    { date: "Étape 4", titre: "Cette page", texte: "Courbes et verdict sont calculés en direct dans votre navigateur à partir de ces mesures." },
     { date: "Et après ?", titre: "Les suites", texte: "Ajouter d'autres capteurs, comparer plusieurs lieux, croiser avec la météo…" },
   ],
   equipe: [
@@ -498,7 +452,6 @@ const PROJET = {
 
 // Onglet « Aujourd'hui » : une moyenne par intervalle selon la période.
 const MOYENNE = { "-6h": "5m", "-24h": "15m", "-7d": "1h" };
-const LIBELLE_PERIODE = { "-6h": "6 h", "-24h": "24 h", "-7d": "7 jours" };
 
 // Onglet « Courbes » : libellés des intervalles proposés
 const LIBELLE_PAS = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "30m": "30 min", "1h": "1 h" };
@@ -520,9 +473,8 @@ const CHAMPS = {
   hum:  ["Humidité", "%", "#2f7fd1"],
 };
 
-// Valeurs guides OMS 2021 (µg/m³) et règle de Berkeley Earth
+// Valeurs guides OMS 2021 (µg/m³)
 const OMS = { pm25_jour: 15, pm25_an: 5, pm10_jour: 45, pm10_an: 15 };
-const MICROG_PAR_CIGARETTE = 22;
 
 // Échelle de niveaux (PM2.5), construite autour des valeurs guides de l'OMS (capteur extérieur)
 const NIVEAUX = [
@@ -539,17 +491,11 @@ const NIVEAUX = [
 const $ = id => document.getElementById(id);
 const css = nom => getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
 const nfN = (v, d = 1) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const plur = (x, mot) => Math.abs(x) >= 2 ? mot + "s" : mot;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const niveauDe = pm => NIVEAUX.findIndex(n => pm <= n.max);
 const heure = t => new Date(t).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
-const dateHeure = d => new Date(d).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const pad2 = n => String(n).padStart(2, "0");
 const versInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-function duree(ms) {
-  const h = ms / 3.6e6;
-  return h < 48 ? nfN(h, h < 10 ? 1 : 0) + " h" : nfN(h / 24, 1) + " jours";
-}
 
 // Onglet « Aujourd'hui »
 const donnees = { points: [], periode: "-24h" };
@@ -577,21 +523,6 @@ async function chargerMesures(start, freq) {
     throw new Error(json.message);
   }
   return json.points;
-}
-
-// =====================================================================
-//  Statistiques
-// =====================================================================
-function stats(points, champ) {
-  const v = points.filter(p => typeof p[champ] === "number");
-  if (!v.length) return null;
-  let pMin = v[0], pMax = v[0], somme = 0;
-  v.forEach(p => {
-    somme += p[champ];
-    if (p[champ] < pMin[champ]) pMin = p;
-    if (p[champ] > pMax[champ]) pMax = p;
-  });
-  return { min: pMin[champ], tMin: pMin.time, max: pMax[champ], tMax: pMax.time, moy: somme / v.length, n: v.length };
 }
 
 // =====================================================================
@@ -648,64 +579,6 @@ function rendreTuiles(points) {
         `<div class="extra">${extra}</div>${sparkline(points, c, couleur)}</div>`;
     });
   $("tuiles").innerHTML = html.join("");
-}
-
-// =====================================================================
-//  Comparaison en cigarettes
-// =====================================================================
-function cigarettes(n) {
-  const max = 10, entieres = Math.floor(n), reste = n - entieres, affichees = Math.min(Math.ceil(n), max);
-  let html = "";
-  for (let i = 0; i < affichees; i++) html += `<span class="cig" style="--f:${i < entieres ? 1 : reste}"><i></i></span>`;
-  if (n > max) html += `<span class="plus">+ ${nfN(n - max, 0)}</span>`;
-  return html;
-}
-
-function rendreComparaisons(points) {
-  const boite = $("comparaisons");
-  const s = stats(points, "pm25");
-  if (!s) { boite.innerHTML = '<p class="muted">Pas de mesure de PM2.5 sur cette période.</p>'; return; }
-  const moy = s.moy, periode = LIBELLE_PERIODE[donnees.periode];
-
-  const cig = moy / MICROG_PAR_CIGARETTE, an = cig * 365;
-  const cigTexte = cig < 0.1 ? "moins de 0,1" : nfN(cig, cig < 10 ? 1 : 0);
-  const anTexte = an < 10 ? "moins de 10" : nfN(an, 0);
-
-  boite.innerHTML = `
-    <div class="carte">
-      <span class="etiquette">En cigarettes</span>
-      <div class="gros">≈ ${cigTexte} <small>${plur(cig, "cigarette")} / jour</small></div>
-      <div class="cigs" aria-hidden="true">${cigarettes(cig)}</div>
-      <p>Si l'air restait comme sur ces ${periode}, ce serait l'équivalent d'environ <b>${anTexte} cigarettes en un an</b>.</p>
-      <p class="note">Règle de Berkeley Earth : 22 µg/m³ de PM2.5 ≈ 1 cigarette par jour. Ordre de grandeur, pas un diagnostic médical (détail dans l'onglet « Comprendre »).</p>
-    </div>`;
-}
-
-// =====================================================================
-//  Statistiques (onglet Courbes)
-// =====================================================================
-function rendreStats(points) {
-  const lignes = Object.keys(CHAMPS).map(c => {
-    const s = stats(points, c);
-    if (!s) return "";
-    const d = c === "hum" ? 0 : 1, unite = CHAMPS[c][1];
-    return `<tr><th>${CHAMPS[c][0]} <span class="muted">(${unite})</span></th><td>${nfN(s.min, d)}</td><td>${nfN(s.moy, d)}</td><td>${nfN(s.max, d)}</td><td>${heure(s.tMax)}</td></tr>`;
-  }).join("");
-  $("stats").innerHTML = `<table><thead><tr><th>Mesure</th><th>Min</th><th>Moyenne</th><th>Max</th><th>Pic à</th></tr></thead><tbody>${lignes}</tbody></table>`;
-
-  // On précise sur quoi portent la moyenne, le min et le max
-  $("stats-info").textContent =
-    `La moyenne, le min et le max sont calculés sur ${points.length} points (un point toutes les ${LIBELLE_PAS[courbes.pas] || courbes.pas}), ` +
-    `du ${dateHeure(courbes.debut)} au ${dateHeure(courbes.fin)}, soit ${duree(courbes.fin - courbes.debut)}.`;
-
-  const pm = points.filter(p => typeof p.pm25 === "number");
-  if (pm.length) {
-    const part = pm.filter(p => p.pm25 <= OMS.pm25_jour).length / pm.length * 100;
-    $("anneau").style.setProperty("--p", part.toFixed(1));
-    $("anneau-pct").textContent = Math.round(part) + " %";
-  } else {
-    $("anneau-pct").textContent = "–";
-  }
 }
 
 // =====================================================================
@@ -772,10 +645,6 @@ function rendreGraphes(points) {
 
 function viderCourbes() {
   Object.keys(axes).forEach(id => { if (graphes[id]) { graphes[id].destroy(); delete graphes[id]; } });
-  $("stats").innerHTML = '<p class="muted">Aucune mesure sur cette période.</p>';
-  $("stats-info").textContent = "";
-  $("anneau-pct").textContent = "–";
-  $("anneau").style.setProperty("--p", 0);
 }
 
 // =====================================================================
@@ -908,7 +777,7 @@ function initCarte() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(carte);
   L.circleMarker([PROJET.lat, PROJET.lon], { radius: 10, color: "#fff", weight: 3, fillColor: "#0f766e", fillOpacity: 1 })
-    .addTo(carte).bindPopup("Notre capteur");
+    .addTo(carte).bindPopup(PROJET.nom);
 }
 
 // =====================================================================
@@ -1000,7 +869,6 @@ async function rafraichir() {
     donnees.periode = periode;
     rendreHero(points);
     rendreTuiles(points);
-    rendreComparaisons(points);
 
     const derniere = new Date(points[points.length - 1].time);
     const age = (Date.now() - derniere) / 60000;
@@ -1056,7 +924,6 @@ async function rafraichirCourbes() {
       etat.textContent = "Aucune mesure sur cette plage : la carte envoyait-elle à ce moment-là ?";
       return;
     }
-    rendreStats(points);
     rendreGraphes(points);
 
     const derniere = new Date(points[points.length - 1].time);
