@@ -1,0 +1,116 @@
+// =====================================================================
+// Onglet « Intercomparaison » : capteur E1 (Air'ondelle) vs station AtmoSud Longchamp (FR03043)
+// À charger AVANT le script principal de index.html (voir consignes).
+// =====================================================================
+(function () {
+  const STATION = "FR03043", QUART = 15 * 60 * 1000;
+  const POLLUANTS = { pm25: ["PM2.5", "pm2.5"], pm10: ["PM10", "pm10"], pm1: ["PM1", "pm1"] };
+  const INSTALL = Date.parse("2026-12-01T13:00:00Z"); // début de l'API : installation des capteurs
+  const g = {}; // graphes Chart.js de cet onglet
+  const el = id => document.getElementById(id);
+  const fr = (v, d = 2) => Number.isFinite(v) ? v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–";
+  const iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, "Z");
+
+  // ---------- Section injectée dans <main> ----------
+  const sec = document.createElement("section");
+  sec.id = "onglet-inter"; sec.setAttribute("role", "tabpanel"); sec.hidden = true;
+  sec.innerHTML = `
+  <div class="outils">
+    <div class="groupe"><label for="i-pol">Polluant</label>
+      <select id="i-pol"><option value="pm25">PM2.5</option><option value="pm10">PM10</option><option value="pm1">PM1</option></select></div>
+    <div class="groupe"><label for="i-per">Période</label>
+      <select id="i-per"><option value="install">Depuis l'installation (1er déc.)</option><option value="168">7 derniers jours</option><option value="48">48 dernières heures</option></select></div>
+    <div class="groupe"><label for="i-lag">Décalage capteur</label>
+      <select id="i-lag"></select></div>
+    <label class="groupe"><input type="checkbox" id="i-val" checked> Station : données validées seulement</label>
+    <span class="etat" id="i-etat">Chargement…</span>
+  </div>
+  <div class="carte"><div class="graphe-titre"><h2>Courbes superposées (moyennes au quart d'heure)</h2><span id="i-sub"></span></div>
+    <div class="graphe"><canvas id="i-ts"></canvas></div></div>
+  <div class="carte"><h2>Capteur / station</h2>
+    <div class="graphe"><canvas id="i-sc"></canvas></div>
+    <div class="table-scroll" style="margin-top:12px"><table><thead><tr><th>Quarts d'heure</th><th>Pente</th><th>Ordonnée à l'origine</th><th>R²</th></tr></thead>
+    <tbody><tr><td id="i-n">–</td><td id="i-a">–</td><td id="i-b">–</td><td id="i-r">–</td></tr></tbody></table></div>
+    <p class="petit muted" id="i-lagres" style="margin-top:10px"></p>
+    <p class="petit muted">Heures de l'API en UTC (début du quart d'heure), affichées ici en heure locale. Les dernières heures de la station peuvent être « non encore validées » : AtmoSud peut encore les corriger (points creux sur le graphe).</p></div>`;
+  document.querySelector("main").appendChild(sec);
+
+  const lag = el("i-lag");
+  for (let k = -8; k <= 8; k++) lag.innerHTML += `<option value="${k}"${k === 0 ? " selected" : ""}>${k === 0 ? "aucun (0)" : (k > 0 ? "+" : "") + k * 15 + " min"}</option>`;
+
+  // ---------- Données ----------
+  let capteur = null, station = null; // capteur : Map quart -> moyenne ; station : Map quart -> {v, ok}
+
+  async function charger() {
+    const etat = el("i-etat"), pol = el("i-pol").value, per = el("i-per").value;
+    etat.className = "etat"; etat.textContent = "Chargement…";
+    try {
+      const fin = Date.now(), debut = per === "install" ? INSTALL : fin - Number(per) * 3.6e6;
+      const d0 = Math.floor(debut / QUART) * QUART;
+      const heures = Math.ceil((fin - d0) / 3.6e6) + 1;
+      // 1) capteur : points toutes les 5 min, moyennés ici sur les quarts d'heure UTC
+      const pts = await chargerMesures("-" + heures + "h", "5m");
+      const somme = new Map();
+      pts.forEach(p => {
+        if (typeof p[pol] !== "number") return;
+        const k = Math.floor(Date.parse(p.time) / QUART) * QUART, s = somme.get(k) || [0, 0];
+        s[0] += p[pol]; s[1]++; somme.set(k, s);
+      });
+      capteur = new Map([...somme].map(([k, s]) => [k, s[0] / s[1]]));
+      // 2) station AtmoSud
+      const url = "https://api.atmosud.org/observations/stations/mesures?format=json&station_id=" + STATION +
+        "&nom_polluant=" + POLLUANTS[pol][1] + "&temporalite=quart-horaire&date_debut=" + iso(d0) + "&date_fin=" + iso(fin);
+      const rep = await fetch(url);
+      if (!rep.ok) throw new Error("API AtmoSud : erreur " + rep.status);
+      const json = await rep.json();
+      station = new Map();
+      (json.mesures || []).forEach(m => {
+        if (typeof m.valeur === "number") station.set(Date.parse(m.date_debut), { v: m.valeur, ok: m.validation === "validée" });
+      });
+      if (!station.size) { etat.textContent = "Aucune donnée station sur cette période."; return; }
+      dessiner();
+    } catch (e) {
+      etat.className = "etat erreur"; etat.textContent = "Erreur : " + e.message;
+    }
+  }
+
+  // Paires (station, capteur décalé de L quarts d'heure) ; seulement les quarts présents des deux côtés
+  function paires(L, validesSeules) {
+    const out = [];
+    station.forEach((s, k) => {
+      const c = capteur.get(k + L * QUART);
+      if (c !== undefined && (!validesSeules || s.ok)) out.push({ t: k, x: c, y: s.v, ok: s.ok });
+    });
+    return out;
+  }
+
+  function regression(p) {
+    const n = p.length;
+    if (n < 3) return null;
+    const mx = p.reduce((a, q) => a + q.x, 0) / n, my = p.reduce((a, q) => a + q.y, 0) / n;
+    let sxx = 0, sxy = 0, syy = 0;
+    p.forEach(q => { sxx += (q.x - mx) ** 2; sxy += (q.x - mx) * (q.y - my); syy += (q.y - my) ** 2; });
+    if (!sxx || !syy) return null;
+    const a = sxy / sxx;
+    return { n, a, b: my - a * mx, r2: sxy * sxy / (sxx * syy), mx };
+  }
+
+  // ---------- Affichage ----------
+  function dessiner() {
+    const pol = el("i-pol").value, L = Number(lag.value), vs = el("i-val").checked;
+    const nom = POLLUANTS[pol][0], texte = css("--muted"), grille = css("--line");
+    // meilleur décalage (R² maximal) : pour repérer un retard d'horloge ou de moyenne
+    let best = null;
+    for (let k = -8; k <= 8; k++) { const r = regression(paires(k, vs)); if (r && (!best || r.r2 > best.r2)) best = { k, r2: r.r2 }; }
+    el("i-lagres").textContent = best ? `Décalage donnant le meilleur R² : ${best.k * 15} min (R² = ${fr(best.r2, 3)}). Le décalage actuellement appliqué est ${L * 15} min.` : "";
+
+    const P = paires(L, vs), reg = regression(P);
+    el("i-etat").className = "etat";
+    el("i-etat").textContent = `${P.length} quarts d'heure comparés.`;
+    el("i-sub").textContent = nom + " en µg/m³";
+    el("i-n").textContent = P.length; el("i-a").textContent = reg ? fr(reg.a, 3) : "–";
+    el("i-b").textContent = reg ? fr(reg.b, 2) + " µg/m³" : "–"; el("i-r").textContent = reg ? fr(reg.r2, 3) : "–";
+
+    // Courbes : axe du temps = quarts de la station ; capteur recalé du décalage L
+    const ks = [...station.keys()].sort((a, b) => a - b);
+    const lab = ks.map(k => new Date(k).toLocaleString("fr-FR", { weekday: "short", day: "2-digit"
