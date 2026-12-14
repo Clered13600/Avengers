@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E1 vs AtmoSud — Comparaison PM2.5</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 960px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      color: #111827;
+    }
+    #status {
+      margin: 0.75rem 0 1rem;
+      padding: 0.6rem 0.9rem;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: #1e3a8a;
+      font-size: 0.95rem;
+    }
+    #status.error {
+      background: #fef2f2;
+      color: #991b1b;
+    }
+  </style>
+</head>
+<body>
+  <h1>Comparaison PM2.5 : Capteur E1 vs AtmoSud (Longchamp)</h1>
+  <div id="status">Chargement des données AtmoSud...</div>
+  <canvas id="grapheComparaison" height="115"></canvas>
+
+  <script>
+    const statusEl = document.getElementById("status");
+
+    // --- 1. OU METTRE TES DONNÉES CAPTEUR E1 ---
+    // Remplace ou complète ce tableau par les vraies mesures du capteur E1 (en UTC)
+    const mesuresCapteurE1 = [
+      { timestamp: "2026-12-01T13:00:00Z", pm25: 8.9 },
+      { timestamp: "2026-12-01T13:15:00Z", pm25: 9.4 },
+      { timestamp: "2026-12-01T13:30:00Z", pm25: 10.1 },
+      { timestamp: "2026-12-01T13:45:00Z", pm25: 9.7 }
+    ];
+
+    function arrondirQuartHeureUTC(ms) {
+      const quartMs = 15 * 60 * 1000;
+      return Math.floor(ms / quartMs) * quartMs;
+    }
+
+    function moyennerCapteurParQuartHeure(mesures) {
+      const groupes = new Map();
+      for (const m of mesures) {
+        const temps = Date.parse(m.timestamp);
+        if (Number.isNaN(temps) || typeof m.pm25 !== "number") continue;
+        const slot = arrondirQuartHeureUTC(temps);
+        if (!groupes.has(slot)) groupes.set(slot, []);
+        groupes.get(slot).push(m.pm25);
+      }
+      const moyennes = new Map();
+      for (const [slot, vals] of groupes.entries()) {
+        const moy = vals.reduce((a, b) => a + b, 0) / vals.length;
+        moyennes.set(slot, Number(moy.toFixed(2)));
+      }
+      return moyennes;
+    }
+
+    // --- 2. OU SE FAIT LA RÉCUPÉRATION ATMOSUD ---
+    async function recupererAtmoSud(dateDebutISO, dateFinISO) {
+      const url =
+        "https://api.atmosud.org/observations/stations/mesures" +
+        "?format=json" +
+        "&station_id=FR03043" +
+        "&nom_polluant=pm2.5" +
+        "&temporalite=quart-horaire" +
+        `&date_debut=${encodeURIComponent(dateDebutISO)}` +
+        `&date_fin=${encodeURIComponent(dateFinISO)}`;
+
+      const reponse = await fetch(url);
+      if (!reponse.ok) {
+        throw new Error(`HTTP ${reponse.status} sur l'API AtmoSud`);
+      }
+      return reponse.json();
+    }
+
+    function extrairePointsAtmoSud(data) {
+      // Cherche le tableau de mesures quelle que soit la clé racine
+      let liste = [];
+      if (Array.isArray(data)) {
+        liste = data;
+      } else if (data && typeof data === "object") {
+        liste = data.mesures || data.observations || data.data || data.results || [];
+      }
+
+      const carte = new Map();
+      for (const item of liste) {
+        if (!item || typeof item !== "object") continue;
+        const dateStr = item.date_debut || item.date || item.timestamp || item.datetime;
+        const valRaw = item.valeur ?? item.value ?? item.pm25 ?? item.moyenne;
+        const val = typeof valRaw === "number" ? valRaw : Number(valRaw);
+        const temps = dateStr ? Date.parse(dateStr) : NaN;
+
+        if (!Number.isNaN(temps) && !Number.isNaN(val)) {
+          carte.set(arrondirQuartHeureUTC(temps), Number(val.toFixed(2)));
+        }
+      }
+      return carte;
+    }
+
+    // --- 3. OU SE TRACE LE GRAPHE AVEC LÉGENDE ---
+    async function lancerComparaison() {
+      const dateDebut = "2026-12-01T13:00:00Z";
+      const dateFin = "2026-12-08T13:00:00Z";
+
+      const carteE1 = moyennerCapteurParQuartHeure(mesuresCapteurE1);
+      let carteAtmo = new Map();
+
+      try {
+        const jsonAtmo = await recupererAtmoSud(dateDebut, dateFin);
+        carteAtmo = extrairePointsAtmoSud(jsonAtmo);
+        statusEl.textContent = `AtmoSud : ${carteAtmo.size} quart(s) d'heure chargé(s) | Capteur E1 : ${carteE1.size} quart(s) d'heure.`;
+      } catch (err) {
+        statusEl.className = "error";
+        statusEl.textContent = `Erreur AtmoSud (${err.message}). Seules les données E1 locales sont affichées.`;
+      }
+
+      const tousLesCreneaux = Array.from(
+        new Set([...carteE1.keys(), ...carteAtmo.keys()])
+      ).sort((a, b) => a - b);
+
+      const labels = tousLesCreneaux.map(
+        (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC"
+      );
+      const serieE1 = tousLesCreneaux.map((ms) => carteE1.get(ms) ?? null);
+      const serieAtmo = tousLesCreneaux.map((ms) => carteAtmo.get(ms) ?? null);
+
+      const ctx = document.getElementById("grapheComparaison").getContext("2d");
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Capteur E1 (NebuleAir)",
+              data: serieE1,
+              borderColor: "#1d4ed8",
+              backgroundColor: "#1d4ed8",
+              borderWidth: 2,
+              tension: 0.2,
+              spanGaps: true
+            },
+            {
+              label: "AtmoSud (Marseille_Longchamp - FR03043)",
+              data: serieAtmo,
+              borderColor: "#dc2626",
+              backgroundColor: "#dc2626",
+              borderWidth: 2,
+              tension: 0.2,
+              spanGaps: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: {
+              display: true,
+              position: "top"
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: "Horodatage (UTC - début du quart d'heure)" }
+            },
+            y: {
+              title: { display: true, text: "PM2.5 (µg/m³)" }
+            }
+          }
+        }
+      });
+    }
+
+    lancerComparaison();
+  </script>
+</body>
+</html>
