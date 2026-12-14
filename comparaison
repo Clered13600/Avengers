@@ -4,8 +4,9 @@
 //   <script src="intercomparaison.js"></script>
 // Ce fichier crée lui-même le bouton d'onglet et l'onglet.
 // =====================================================================
-(function () {
-  if (typeof afficherOnglet !== "function") { console.error("intercomparaison.js doit être chargé après le script principal (juste avant </body>)."); return; }
+(function demarrer() {
+  // Si la balise <script> est placée avant le script principal, on attend la fin du chargement de la page
+  if (typeof afficherOnglet !== "function") { window.addEventListener("DOMContentLoaded", demarrer, { once: true }); return; }
   const STATION = "FR03043", QUART = 15 * 60 * 1000;
   const POLLUANTS = { pm25: ["PM2.5", "pm2.5"], pm10: ["PM10", "pm10"], pm1: ["PM1", "pm1"] };
   const INSTALL = Date.parse("2026-12-01T13:00:00Z"); // début de l'API : installation des capteurs
@@ -111,5 +112,4 @@
     el("i-etat").className = "etat";
     el("i-etat").textContent = `${P.length} quarts d'heure comparés.`;
     el("i-sub").textContent = nom + " en µg/m³";
-    el("i-n").textContent = P.length; el("i-a").textContent = reg ? fr(reg.a, 3) : "–";
-    el("i-b").te
+    el("i-n").textCont
