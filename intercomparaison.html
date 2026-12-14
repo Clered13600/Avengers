@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intercomparaison E1 – NebuleAir / Longchamp</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--ink:#17251e;--muted:#607067;--bg:#f2f6f3;--card:#fff;--line:#dce6df;--green:#087f70;--soft:#e1f2ed}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#087f70;color:#fff;padding:27px 18px}header>div,main,footer{max-width:1000px;margin:auto}h1{font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.15;margin:0}header p{margin:8px 0 0;opacity:.92}
+main{padding:20px 14px 40px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:15px;box-shadow:0 6px 20px #17251e0a}
+h2{font-size:1.18rem;margin:0 0 12px}.muted,.small{color:var(--muted)}.small{font-size:.88rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.metric{background:#edf3ef;border-radius:12px;padding:12px}.metric span{display:block;color:var(--muted);font-size:.82rem}.metric b{display:block;font-size:1.25rem;margin-top:3px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end}label{display:block;font-weight:650;font-size:.9rem;margin-bottom:5px}input{width:100%;padding:10px;border:1px solid #cbd8cf;border-radius:9px;font:inherit}
+button{border:0;border-radius:9px;background:var(--green);color:white;padding:11px 15px;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.status{background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:13px}.error{background:#ffeded;color:#922}.chart{height:310px;position:relative}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.note{border-left:4px solid #d59a2a;background:#fff8e8;padding:12px 14px;border-radius:8px}.note p{margin:5px 0 0}
+a{color:var(--green)}footer{padding:0 14px 28px}
+@media(max-width:600px){.card{padding:14px}.chart{height:260px}}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Intercomparaison – Groupe E1</h1>
+<p>Capteur NebuleAir · Station AtmoSud Marseille_Longchamp (FR03043)</p>
+</div></header>
+<main>
+<section class="card">
+<h2>Bilan de la première semaine</h2>
+<div class="grid">
+<div class="metric"><span>Mise en service</span><b>1er décembre 2026</b></div>
+<div class="metric"><span>Continuité au 8 décembre</span><b>Aucune coupure signalée</b></div>
+<div class="metric"><span>Dernière PM2.5 connue</span><b>8,9 µg/m³</b></div>
+<div class="metric"><span>Dernière température connue</span><b>22,9 °C</b></div>
+</div>
+<p class="small" style="margin:12px 0 0">Bilan communiqué pour le 8 décembre 2026 vers 14 h. Les informations uptime et RSSI ne sont pas transmises : leur envoi reste à vérifier.</p>
+</section>
+
+<section class="card">
+<h2>Charger l’intercomparaison PM2.5</h2>
+<p class="small">La comparaison porte sur les moyennes par quart d’heure. Les dates choisies sont en heure de Paris ; les données sont alignées en UTC.</p>
+<div class="controls">
+<div><label for="apiKey">Clé du groupe AirCarto</label><input id="apiKey" type="password" autocomplete="off" placeholder="Saisir la clé du groupe"></div>
+<div><label for="dateStart">Début (heure de Paris)</label><input id="dateStart" type="datetime-local" value="2026-12-01T14:00"></div>
+<div><label for="dateEnd">Fin (heure de Paris)</label><input id="dateEnd" type="datetime-local" value="2026-12-08T14:00"></div>
+<div><button id="load">Charger les données</button></div>
+</div>
+<div id="status" class="status" role="status">Saisis la clé AirCarto puis clique sur « Charger les données ». Elle n’est pas enregistrée dans le fichier.</div>
+</section>
+
+<section class="card">
+<h2>Indicateurs statistiques</h2>
+<div class="grid">
+<div class="metric"><span>Quarts d’heure communs</span><b id="count">—</b></div>
+<div class="metric"><span>Biais moyen (E1 − station)</span><b id="bias">—</b></div>
+<div class="metric"><span>Erreur absolue moyenne</span><b id="mae">—</b></div>
+<div class="metric"><span>R²</span><b id="r2">—</b></div>
+<div class="metric"><span>Pente</span><b id="slope">—</b></div>
+<div class="metric"><span>Ordonnée à l’origine</span><b id="intercept">—</b></div>
+</div>
+<p id="statNote" class="small" style="margin-bottom:0">Les résultats apparaîtront après le chargement.</p>
+</section>
+
+<section class="card"><h2>Évolution temporelle des PM2.5</h2><p class="small">Séries superposées sur les quarts d’heure communs.</p><div class="chart"><canvas id="timeChart"></canvas></div></section>
+<section class="card"><h2>Nuage de points et régression</h2><p class="small">AtmoSud en abscisse et NebuleAir en ordonnée.</p><div class="chart"><canvas id="scatterChart"></canvas></div></section>
+<section class="card">
+<h2>Tableau des mesures appariées</h2>
+<div class="table-wrap"><table><thead><tr><th>Début du quart d’heure (UTC)</th><th>NebuleAir (µg/m³)</th><th>AtmoSud (µg/m³)</th><th>Écart (µg/m³)</th></tr></thead><tbody id="dataRows"><tr><td colspan="4" class="muted">Aucune donnée chargée.</td></tr></tbody></table></div>
+</section>
+<section class="card note"><b>Précautions d’interprétation</b><p>Les dernières mesures AtmoSud peuvent ne pas être encore validées. Les différences peuvent aussi être liées à l’emplacement des appareils, à leur réponse instrumentale, à l’humidité ou aux traitements appliqués. Seuls les quarts d’heure disposant d’une mesure des deux côtés sont utilisés.</p></section>
+<section class="card small">
+<h2>Sources et méthode</h2>
+<ul>
+<li>Mesures du capteur : API AirCarto IUT-AMU.</li>
+<li>Mesures de référence : API AtmoSud, station FR03043, polluant PM2.5, temporalité quart-horaire.</li>
+<li>Les mesures AirCarto sont moyennées par quart d’heure UTC afin de les comparer aux valeurs AtmoSud correspondantes.</li>
+</ul>
+</section>
+</main>
+<footer class="small">Projet capteurs · Groupe E1 · NebuleAir</footer>
+<script>
+const $=id=>document.getElementById(id);
+let timeChart=null,scatterChart=null;
+const fmt=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+function status(message,error=false){$('status').textContent=message;$('status').className='status'+(error?' error':'')}
+function timestamp(p){
+  const raw=p.time??p.timestamp??p.date??p.datetime??p.date_heure??p.date_debut;
+  if(raw==null)return NaN;
+  if(typeof raw==='number')return raw<1e12?raw*1000:raw;
+  const parsed=Date.parse(raw);return Number.isFinite(parsed)?parsed:NaN;
+}
+function numeric(p,keys){
+  for(const key of keys){const value=p[key];if(value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value)))return Number(value)}
+  return null;
+}
+function extractArray(json){
+  if(Array.isArray(json))return json;
+  for(const key of ['data','observations','mesures','results','result','items'])if(Array.isArray(json?.[key]))return json[key];
+  throw new Error('Structure de réponse API non reconnue. Vérifie la console ou contacte l’enseignant.');
+}
+function aggregate(points){
+  const buckets=new Map();
+  for(const point of points){const q=Math.floor(point.t/900000)*900000;if(!buckets.has(q))buckets.set(q,[]);buckets.get(q).push(point.v)}
+  return new Map([...buckets].map(([q,values])=>[q,values.reduce((a,b)=>a+b,0)/values.length]));
+}
+function linearRegression(pairs){
+  const xs=pairs.map(p=>p.station),ys=pairs.map(p=>p.sensor);
+  const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;
+  const xx=xs.reduce((s,x)=>s+(x-mx)**2,0),xy=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0);
+  const slope=xx?xy/xx:NaN,intercept=my-slope*mx;
+  const total=ys.reduce((s,y)=>s+(y-my)**2,0),res=ys.reduce((s,y,i)=>s+(y-(slope*xs[i]+intercept))**2,0);
+  return {slope,intercept,r2:total?1-res/total:NaN};
+}
+function draw(pairs,reg){
+  if(timeChart)timeChart.destroy();if(scatterChart)scatterChart.destroy();
+  const labels=pairs.map(p=>new Date(p.t).toLocaleString('fr-FR',{timeZone:'UTC',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}));
+  timeChart=new Chart($('timeChart'),{type:'line',data:{labels,datasets:[
+    {label:'NebuleAir E1',data:pairs.map(p=>p.sensor),borderColor:'#087f70',pointRadius:0,tension:.15},
+    {label:'AtmoSud Longchamp',data:pairs.map(p=>p.station),borderColor:'#d59a2a',pointRadius:0,tension:.15}
+  ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{x:{ticks:{maxTicksLimit:10}},y:{title:{display:true,text:'PM2.5 (µg/m³)'}}}}});
+  const xmax=Math.max(...pairs.map(p=>p.station),1);
+  scatterChart=new Chart($('scatterChart'),{type:'scatter',data:{datasets:[
+    {label:'Mesures appariées',data:pairs.map(p=>({x:p.station,y:p.sensor})),backgroundColor:'#087f70',pointRadius:3},
+    {type:'line',label:'Régression linéaire',data:[{x:0,y:reg.intercept},{x:xmax,y:reg.slope*xmax+reg.intercept}],borderColor:'#d59a2a',pointRadius:0,borderDash:[6,4]}
+  ]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{beginAtZero:true,title:{display:true,text:'AtmoSud (µg/m³)'}},y:{beginAtZero:true,title:{display:true,text:'NebuleAir (µg/m³)'}}}}});
+}
+async function loadData(){
+  const key=$('apiKey').value.trim(),start=new Date($('dateStart').value),end=new Date($('dateEnd').value);
+  if(!key){status('Saisis la clé du groupe AirCarto.',true);return}
+  if(!Number.isFinite(+start)||!Number.isFinite(+end)||start>=end){status('Les dates sont invalides.',true);return}
+  $('load').disabled=true;status('Récupération des données AirCarto et AtmoSud…');
+  try{
+    // L’API AirCarto de la page d’origine accepte une période relative. On récupère
+    // les 14 derniers jours, puis on filtre exactement la période choisie.
+    const airUrl=new URL('https://api.aircarto.fr/iut-amu/data');
+    airUrl.search=new URLSearchParams({key,start:'-14d',freq:'1m'}).toString();
+    const atmoUrl=new URL('https://api.atmosud.org/observations/stations/mesures');
+    atmoUrl.search=new URLSearchParams({
+      format:'json',station_id:'FR03043',nom_polluant:'pm2.5',temporalite:'quart-horaire',
+      date_debut:start.toISOString(),date_fin:end.toISOString()
+    }).toString();
+    const [airResponse,atmoResponse]=await Promise.all([fetch(airUrl),fetch(atmoUrl)]);
+    if(!airResponse.ok)throw new Error('AirCarto a répondu HTTP '+airResponse.status);
+    if(!atmoResponse.ok)throw new Error('AtmoSud a répondu HTTP '+atmoResponse.status);
+    const [airJson,atmoJson]=await Promise.all([airResponse.json(),atmoResponse.json()]);
+    if(!airJson.ok||!Array.isArray(airJson.points))throw new Error(airJson.message||'Réponse AirCarto inattendue.');
+    const airPoints=airJson.points.map(p=>({t:timestamp(p),v:numeric(p,['pm25','pm2_5','pm2.5'])}))
+      .filter(p=>Number.isFinite(p.t)&&p.v!==null&&p.t>=+start&&p.t<+end);
+    const atmoPoints=extractArray(atmoJson).map(p=>({t:timestamp(p),v:numeric(p,['valeur','value','concentration','mesure','val','valeur_brute'])}))
+      .filter(p=>Number.isFinite(p.t)&&p.v!==null&&p.t>=+start&&p.t<+end);
+    const air=aggregate(airPoints),atmo=aggregate(atmoPoints);
+    const pairs=[...air.keys()].filter(t=>atmo.has(t)).sort((a,b)=>a-b).map(t=>({t,sensor:air.get(t),station:atmo.get(t)}));
+    if(!pairs.length)throw new Error('Aucun quart d’heure commun trouvé. Vérifie la période et le format des données renvoyées par les API.');
+    const reg=linearRegression(pairs),diff=pairs.map(p=>p.sensor-p.station);
+    const avg=arr=>arr.reduce((a,b)=>a+b,0)/arr.length;
+    $('count').textContent=pairs.length;
+    $('bias').textContent=fmt(avg(diff))+' µg/m³';
+    $('mae').textContent=fmt(avg(diff.map(Math.abs)))+' µg/m³';
+    $('r2').textContent=fmt(reg.r2,3);
+    $('slope').textContent=fmt(reg.slope,3);
+    $('intercept').textContent=fmt(reg.intercept)+' µg/m³';
+    $('statNote').textContent='Régression : NebuleAir = pente × AtmoSud + ordonnée à l’origine. Les intervalles sans mesure des deux côtés sont exclus.';
+    $('dataRows').innerHTML=pairs.map(p=>'<tr><td>'+new Date(p.t).toISOString().replace('T',' ').slice(0,16)+'</td><td>'+fmt(p.sensor)+'</td><td>'+fmt(p.station)+'</td><td>'+fmt(p.sensor-p.station)+'</td></tr>').join('');
+    draw(pairs,reg);
+    status(pairs.length+' quarts d’heure communs analysés. Les heures du tableau sont en UTC.');
+  }catch(error){status('La comparaison n’a pas pu être calculée : '+error.message+' Si le message mentionne CORS, l’API bloque les appels depuis une page web.',true)}
+  finally{$('load').disabled=false}
+}
+$('load').addEventListener('click',loadData);
+</script>
+</body>
+</html>
