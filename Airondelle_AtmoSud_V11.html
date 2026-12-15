@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air'ondelle · Qualité de l'air · V8</title>
+<meta name="description" content="Qualité de l'air en direct : particules fines, température et humidité.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='20' r='5' fill='%230f766e'/%3E%3Ccircle cx='19' cy='12' r='3.2' fill='%230f766e'/%3E%3Ccircle cx='25' cy='21' r='2' fill='%230f766e'/%3E%3Ccircle cx='14' cy='6' r='1.5' fill='%230f766e'/%3E%3C/svg%3E">
+
+<script>
+// Applique le thème (clair/sombre) avant l'affichage pour éviter un flash.
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Leaflet : la carte de l'onglet « Le projet » -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<!-- Chart.js : la bibliothèque qui dessine les graphes -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+  :root {
+    --bg: #f2f6f3; --surface: #ffffff; --surface2: #e8efea;
+    --text: #14211b; --muted: #53675c; --line: #d6e1da;
+    --accent: #0f766e; --accent-soft: #d5efe9;
+    --l0: #0b8f8d; --l1: #1f9d55; --l2: #b97f00; --l3: #d4570a; --l4: #c42a3f;
+    --h0: #0a6f6d; --h1: #17803f; --h2: #9a6300; --h3: #b8480a; --h4: #a31f33;
+    --g0: #2dd4bf; --g1: #4ade80; --g2: #fbbf24; --g3: #fb923c; --g4: #f87171;
+    --radius: 18px;
+    --shadow: 0 1px 2px rgba(20,33,27,.06), 0 10px 30px rgba(20,33,27,.07);
+    --font-titre: "Bricolage Grotesque", system-ui, sans-serif;
+    --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  [data-theme="dark"] {
+    --bg: #0b1411; --surface: #12201b; --surface2: #1a2c25;
+    --text: #e7f1ec; --muted: #9db4a8; --line: #25382f;
+    --accent: #2dd4bf; --accent-soft: #12332d;
+    --l0: #2dd4bf; --l1: #4ade80; --l2: #fbbf24; --l3: #fb923c; --l4: #f87171;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; font-family: var(--font); color: var(--text); line-height: 1.55;
+    background: var(--bg);
+    background-image: radial-gradient(900px 400px at 85% -10%, var(--accent-soft), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  h1, h2, h3 { font-family: var(--font-titre); line-height: 1.15; margin: 0; }
+  h2 { font-size: 1.35rem; margin-bottom: 12px; }
+  h3 { font-size: 1.05rem; }
+  p { margin: 0 0 10px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); }
+  .petit { font-size: .85rem; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  /* ---------- En-tête et onglets ---------- */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  }
+  .barre {
+    max-width: 1080px; margin: 0 auto; padding: 10px 16px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .marque { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); margin-right: auto; }
+  .marque svg { width: 30px; height: 30px; fill: var(--accent); }
+  .marque b { font-family: var(--font-titre); font-size: 1.2rem; display: block; line-height: 1.1; }
+  .marque small { color: var(--muted); font-size: .78rem; display: block; }
+  .onglets {
+    display: flex; gap: 4px; padding: 4px; background: var(--surface2);
+    border-radius: 99px; overflow-x: auto; max-width: 100%;
+  }
+  .onglets button {
+    border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600;
+    font-size: .92rem; padding: 7px 15px; border-radius: 99px; cursor: pointer; white-space: nowrap;
+  }
+  .onglets button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+  #theme {
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-size: 1.05rem;
+  }
+  @media (max-width: 720px) { .onglets { order: 3; width: 100%; } }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 18px 16px 40px; }
+  section[role="tabpanel"] > * + * { margin-top: 18px; }
+
+  /* ---------- Barres d'outils ---------- */
+  .outils {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
+    padding: 10px 14px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .outils label { font-weight: 600; font-size: .9rem; }
+  .groupe { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  select, input[type="datetime-local"], input[type="number"], .bouton {
+    font: inherit; font-size: .92rem; color: var(--text); background: var(--surface2);
+    border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px;
+  }
+  select, .bouton { cursor: pointer; }
+  input[type="datetime-local"], input[type="number"] { color-scheme: light; }
+  [data-theme="dark"] input[type="datetime-local"], [data-theme="dark"] input[type="number"] { color-scheme: dark; }
+  .bouton:hover, select:hover, input:hover { border-color: var(--accent); }
+  .bouton[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+  .etat { color: var(--muted); font-size: .88rem; margin-left: auto; }
+  .etat.erreur { color: var(--l4); font-weight: 600; }
+
+  /* ---------- Réglage des axes ---------- */
+  .axe-controles {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    margin-bottom: 10px; font-size: .86rem; color: var(--muted);
+  }
+  .axe-controles .axe-titre { font-weight: 600; color: var(--text); }
+  .axe-controles label { display: flex; align-items: center; gap: 6px; }
+  .axe-controles input[type="number"] { width: 110px; padding: 4px 8px; font-size: .86rem; }
+  .axe-controles input.invalide { border-color: var(--l4); }
+  .axe-controles .bouton { padding: 4px 10px; font-size: .84rem; }
+  .menu-courbes { position:relative; display:inline-block; }
+  .menu-courbes>summary { list-style:none; cursor:pointer; border:1px solid var(--line); border-radius:9px; padding:6px 10px; color:var(--text); font-weight:600; }
+  .menu-courbes>summary::-webkit-details-marker { display:none; }
+  .menu-courbes>summary::after { content:" ▾"; color:var(--muted); }
+  .menu-courbes-options { position:absolute; z-index:20; top:calc(100% + 6px); left:0; min-width:230px; padding:10px 12px; display:grid; gap:9px; background:var(--card, var(--bg)); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px #0002; }
+  .menu-courbes-options label { display:flex; align-items:center; gap:9px; color:var(--text); cursor:pointer; white-space:nowrap; }
+  .menu-courbes-options input { accent-color:var(--accent); }
+  .axe-options label { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .axe-options input[type="number"] { width:105px; }
+  .menu-courbes-options .pastille { width:10px; height:10px; border-radius:50%; display:inline-block; flex:0 0 10px; }
+
+  /* ---------- Carte générique ---------- */
+  .carte {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow);
+  }
+
+  /* ---------- Bandeau vedette ---------- */
+  .hero {
+    position: relative; overflow: hidden; color: #fff; border-radius: 26px; padding: 28px 28px 22px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--hero) 78%, #000), var(--hero));
+    box-shadow: var(--shadow); transition: background .6s;
+  }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .hero-in { position: relative; display: grid; grid-template-columns: minmax(220px, 1fr) 1.3fr; gap: 24px 40px; align-items: center; }
+  @media (max-width: 760px) { .hero-in { grid-template-columns: 1fr; } .hero { padding: 22px 18px 18px; } }
+  .surtitre { font-size: .8rem; text-transform: uppercase; letter-spacing: .09em; opacity: .85; margin-bottom: 0; }
+  .hero-chiffre { font-family: var(--font-titre); font-weight: 800; font-size: clamp(3.6rem, 11vw, 6.6rem); line-height: 1; margin: 6px 0 4px; }
+  .hero-chiffre small { font-size: 1.1rem; font-weight: 600; margin-left: 8px; opacity: .85; font-family: var(--font); }
+  .hero-niveau {
+    display: inline-block; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.35);
+    border-radius: 99px; padding: 4px 16px; font-weight: 700; font-size: 1.05rem; margin: 0;
+  }
+  .hero-msg { font-size: 1.2rem; font-weight: 500; line-height: 1.4; margin-bottom: 0; }
+  .hero-maj { font-size: .82rem; opacity: .85; margin: 8px 0 0; }
+  .jauge { position: relative; margin-top: 24px; padding-bottom: 24px; }
+  .jauge-barre { display: flex; height: 10px; border-radius: 99px; overflow: hidden; }
+  .jauge-barre span { border-right: 2px solid var(--hero); }
+  .jauge-barre span:last-child { border-right: 0; }
+  .jauge-barre span:nth-child(1) { background: var(--g0); }
+  .jauge-barre span:nth-child(2) { background: var(--g1); }
+  .jauge-barre span:nth-child(3) { background: var(--g2); }
+  .jauge-barre span:nth-child(4) { background: var(--g3); }
+  .jauge-barre span:nth-child(5) { background: var(--g4); }
+  .jauge-curseur {
+    position: absolute; top: -4px; left: 0; width: 18px; height: 18px; margin-left: -9px;
+    border-radius: 50%; background: #fff; border: 3px solid var(--hero);
+    box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: left .9s cubic-bezier(.2,.8,.2,1);
+  }
+  .jauge-reperes span { position: absolute; top: 18px; transform: translateX(-50%); font-size: .72rem; opacity: .92; white-space: nowrap; }
+
+  /* ---------- Tuiles de mesures ---------- */
+  .tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+  .tuile { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 10px; box-shadow: var(--shadow); }
+  .tuile .nom { font-size: .82rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .tuile .nom i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .tuile .val { font-family: var(--font-titre); font-weight: 800; font-size: 1.9rem; line-height: 1.2; }
+  .tuile .val small { font-size: .85rem; font-weight: 600; color: var(--muted); margin-left: 4px; font-family: var(--font); }
+  .tuile .extra { font-size: .78rem; color: var(--muted); min-height: 1.2em; }
+  .tuile.atmo { border: 1.5px dashed #2563eb; background: color-mix(in srgb, var(--surface) 92%, #2563eb 8%); }
+  .tuile .source { display: block; margin-top: 3px; font-size: .7rem; color: var(--muted); font-weight: 600; }
+  .spark { width: 100%; height: 28px; display: block; margin-top: 6px; }
+  .bloc-source { border-left: 5px solid var(--accent); }
+  .bloc-source.atmosud { border-left-color: #2563eb; }
+  .bloc-source .tuiles { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+  .recap-grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
+  .recap-item { background:var(--surface2); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .recap-item h3 { margin-bottom:8px; }
+  .recap-ligne { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:5px 0; border-bottom:1px solid var(--line); }
+  .recap-ligne:last-child { border-bottom:0; }
+  .recap-statut { font-size:.8rem; font-weight:700; }
+  .recap-statut.ok { color:var(--l1); } .recap-statut.depasse { color:var(--l4); } .recap-statut.info { color:var(--muted); }
+  .legende-air { margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+  .legende-air>summary { cursor:pointer; font-weight:700; color:var(--text); }
+  .legende-air-grille { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:9px; margin:12px 0; }
+  .legende-niveau { border:1px solid var(--line); border-left:4px solid var(--niveau); border-radius:10px; padding:10px 12px; background:var(--surface2); }
+  .legende-niveau b { display:block; }
+  .legende-niveau span { display:block; font-size:.8rem; color:var(--muted); margin-top:3px; }
+
+  /* ---------- Graphes ---------- */
+  .graphe { height: 340px; position: relative; }
+  .graphe canvas { max-width: 100%; }
+  .graphe-titre { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+  .graphe-titre span { color: var(--muted); font-size: .84rem; }
+  .curseur-info { position:absolute; z-index:5; top:8px; left:8px; max-width:min(330px,calc(100% - 16px)); padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--surface); box-shadow:var(--shadow); font-size:.78rem; pointer-events:none; }
+  .curseur-info[hidden] { display:none; }
+  .curseur-info b { display:block; margin-bottom:3px; }
+  .curseur-info .curseur-val { display:flex; justify-content:space-between; gap:14px; }
+
+  /* ---------- Tableaux ---------- */
+  .table-scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+  tbody th { font-weight: 600; }
+
+  /* ---------- Projet ---------- */
+  .flux { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: center; }
+  .flux-etape { background: var(--surface2); border-radius: 14px; padding: 14px; text-align: center; }
+  .flux-etape b { display: block; font-family: var(--font-titre); font-size: 1.05rem; }
+  .flux-etape span { font-size: .84rem; color: var(--muted); }
+  .flux-fleche { font-size: 1.6rem; color: var(--accent); }
+  @media (max-width: 640px) { .flux { grid-template-columns: 1fr; } .flux-fleche { transform: rotate(90deg); text-align: center; } }
+  .frise { list-style: none; margin: 0; padding: 0 0 0 26px; border-left: 3px solid var(--accent-soft); }
+  .frise li { position: relative; padding: 0 0 20px 8px; }
+  .frise li:last-child { padding-bottom: 0; }
+  .frise li::before {
+    content: ""; position: absolute; left: -36px; top: 4px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--accent); border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--accent);
+  }
+  .frise .date { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+  .frise p { margin: 2px 0 0; color: var(--muted); }
+  #carte-lieu { height: 320px; border-radius: 14px; overflow: hidden; z-index: 0; }
+  [data-theme="dark"] .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
+  .equipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .membre { display: flex; align-items: center; gap: 12px; background: var(--surface2); border-radius: 14px; padding: 12px; }
+  .avatar {
+    width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    background: var(--accent); color: var(--bg); font-weight: 800; font-family: var(--font-titre);
+  }
+  .membre b { display: block; line-height: 1.2; }
+  .membre span { font-size: .84rem; color: var(--muted); }
+
+  /* ---------- Comprendre ---------- */
+  .tailles { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 28px; padding: 8px 0 4px; }
+  .taille { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: .85rem; }
+  .taille .rond { width: var(--d); height: var(--d); border-radius: 50%; background: var(--accent); opacity: .9; display: block; }
+  .taille .cheveu { background: var(--surface2); border: 2px solid var(--muted); }
+  .taille small { color: var(--muted); }
+  .legende-niveaux { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .legende-niveaux li { display: grid; grid-template-columns: 14px 90px 90px 1fr; gap: 10px; align-items: baseline; font-size: .92rem; }
+  .legende-niveaux i { width: 14px; height: 14px; border-radius: 50%; align-self: center; }
+  @media (max-width: 640px) { .legende-niveaux li { grid-template-columns: 14px 80px 80px; } .legende-niveaux li span:last-child { display: none; } }
+  ul.sources { margin: 0; padding-left: 20px; }
+
+  footer { max-width: 1080px; margin: 0 auto; padding: 0 16px 36px; color: var(--muted); font-size: .84rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="barre">
+    <a class="marque" href="#aujourdhui" aria-label="Accueil">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="9" cy="20" r="5"/><circle cx="19" cy="12" r="3.2"/><circle cx="25" cy="21" r="2"/><circle cx="14" cy="6" r="1.5"/></svg>
+      <span><b id="nom-projet">Air'ondelle</b><small id="slogan"></small></span>
+    </a>
+    <nav class="onglets" role="tablist" aria-label="Sections">
+      <button role="tab" data-onglet="aujourdhui" aria-selected="true">Aujourd'hui</button>
+      <button role="tab" data-onglet="courbes" aria-selected="false">Courbes</button>
+      <button role="tab" data-onglet="projet" aria-selected="false">Le projet</button>
+      <button role="tab" data-onglet="comprendre" aria-selected="false">Comprendre</button>
+    </nav>
+    <button id="theme" aria-label="Changer de thème" title="Thème clair / sombre">🌙</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ================= AUJOURD'HUI ================= -->
+  <section id="onglet-aujourdhui" role="tabpanel">
+    <div class="outils">
+      <div class="groupe">
+        <label for="periode">Période</label>
+        <select id="periode">
+          <option value="-6h">6 dernières heures</option>
+          <option value="-24h" selected>24 dernières heures</option>
+          <option value="-7d">7 derniers jours</option>
+        </select>
+      </div>
+      <button class="bouton" id="csv" type="button">⬇ Exporter en CSV</button>
+      <span class="etat" id="etat">Chargement…</span>
+    </div>
+
+    <div class="hero" id="hero" style="--hero: var(--h1)">
+      <canvas id="particules" aria-hidden="true"></canvas>
+      <div class="hero-in">
+        <div>
+          <p class="surtitre">Particules fines PM2.5 · dernière mesure</p>
+          <p class="hero-chiffre"><span id="hero-valeur">…</span><small>µg/m³</small></p>
+          <p class="hero-niveau" aria-live="polite" id="hero-niveau">Chargement</p>
+        </div>
+        <div>
+          <p class="hero-msg" id="hero-msg"></p>
+          <div class="jauge" aria-hidden="true">
+            <div class="jauge-barre">
+              <span style="flex: 5"></span><span style="flex: 10"></span><span style="flex: 10"></span><span style="flex: 25"></span><span style="flex: 10"></span>
+            </div>
+            <div class="jauge-curseur" id="jauge-curseur"></div>
+            <div class="jauge-reperes">
+              <span style="left: 8.33%">OMS annuelle · 5</span>
+              <span style="left: 25%; margin-left: 28px">OMS 24 h · 15</span>
+            </div>
+          </div>
+          <p class="hero-maj" id="hero-maj"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="carte bloc-source" style="margin-top:18px">
+      <div class="graphe-titre"><h2>Nos capteurs Air’ondelle</h2><span>Mesures regroupées par source · dernières valeurs reçues</span></div>
+      <div class="tuiles" id="tuiles"></div>
+    </div>
+    <div class="carte bloc-source atmosud" style="margin-top:18px">
+      <div class="graphe-titre"><h2>Station AtmoSud · Marseille Longchamp</h2><span>FR03043 · données indépendantes · relevés au quart d’heure</span></div>
+      <p class="petit muted" id="atmo-aujourdhui-note">Chargement des données AtmoSud…</p>
+      <div class="tuiles" id="tuiles-atmo"></div>
+    </div>
+    <div class="carte" id="recap-normes" style="margin-top:18px">
+      <div class="graphe-titre"><h2>Récapitulatif · qualité de l’air</h2><span>Comparaison aux valeurs guides OMS</span></div>
+      <p class="petit muted" id="recap-note">Calcul du récapitulatif…</p>
+      <div class="recap-grille" id="recap-contenu"></div>
+      <details class="legende-air" style="margin-top:14px">
+        <summary>Comprendre les niveaux de qualité de l’air</summary>
+        <div class="legende-air-grille" id="legende-air-contenu"></div>
+        <p class="petit muted">Repères indicatifs construits à partir des valeurs guides OMS pour les PM2.5. Ils ne constituent pas l’indice officiel ATMO et ne signifient pas qu’un niveau est totalement sans risque.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ================= COURBES ================= -->
+  <section id="onglet-courbes" role="tabpanel" hidden>
+    <div class="outils" id="outils-courbes">
+      <div class="groupe" role="group" aria-label="Raccourcis de période">
+        <label>Raccourcis</label>
+        <button class="bouton" type="button" data-preset="6">6 h</button>
+        <button class="bouton" type="button" data-preset="24">24 h</button>
+        <button class="bouton" type="button" data-preset="168">7 jours</button>
+        <button class="bouton" type="button" id="mode-perso" aria-pressed="false">Personnalisée</button>
+      </div>
+      <div class="groupe">
+        <label for="debut">De</label>
+        <input type="datetime-local" id="debut">
+        <label for="fin">à</label>
+        <input type="datetime-local" id="fin">
+      </div>
+      <div class="groupe">
+        <label for="pas">Intervalle entre les points</label>
+        <select id="pas">
+          <option value="auto" selected>Automatique</option>
+          <option value="1m">1 minute</option>
+          <option value="5m">5 minutes</option>
+          <option value="15m">15 minutes</option>
+          <option value="30m">30 minutes</option>
+          <option value="1h">1 heure</option>
+        </select>
+      </div>
+      <button class="bouton" id="csv-courbes" type="button">⬇ Exporter en CSV</button>
+      <span class="etat" id="etat-courbes">Chargement…</span>
+    </div>
+
+    <div class="carte">
+      <div class="graphe-titre"><h2>Particules (µg/m³)</h2><span>Nos capteurs Air’ondelle : lignes pleines · AtmoSud Longchamp : lignes en tirets</span></div>
+   <p class="petit muted" id="atmo-note">Comparaison AtmoSud en cours de chargement : moyennes sur les mêmes quarts d’heure UTC (15 min). Les dernières mesures peuvent être provisoires.</p>
+      <div class="axe-controles" data-graphe="graphe-pm"></div>
+      <div class="graphe"><canvas id="graphe-pm"></canvas></div>
+    </div>
+    <div class="carte">
+      <h2>Température (°C)</h2>
+      <p class="petit muted" id="atmo-temp-note">Données de température provenant uniquement de nos capteurs Air’ondelle.</p>
+      <div class="axe-controles" data-graphe="graphe-temp"></div>
+      <div class="graphe"><canvas id="graphe-temp"></canvas></div>
+    </div>
+    <div class="carte">
+      <h2>Humidité (%)</h2>
+      <p class="petit muted" id="atmo-hum-note">Données d’humidité provenant uniquement de nos capteurs Air’ondelle.</p>
+      <div class="axe-controles" data-graphe="graphe-hum"></div>
+      <div class="graphe"><canvas id="graphe-hum"></canvas></div>
+    </div>
+    <div class="carte" id="carte-co2">
+      <h2>CO₂ (ppm)</h2>
+      <p class="petit muted" id="atmo-co2-note">Comparaison des mesures CO₂ des ModuleAir avec la station AtmoSud, lorsque les deux sources ont des valeurs au même quart d’heure.</p>
+      <div class="axe-controles" data-graphe="graphe-co2"></div>
+      <div class="graphe"><canvas id="graphe-co2"></canvas></div>
+    </div>
+    <div class="carte">
+      <h2>Intercomparaison : capteur / station</h2>
+      <p class="petit muted">Chaque point représente une moyenne de nos capteurs et une mesure AtmoSud sur le même quart d’heure UTC. La droite est une régression linéaire.</p>
+      <div class="groupe" style="margin-bottom:12px">
+        <label for="champ-scatter">Paramètre à comparer</label>
+        <select id="champ-scatter">
+          <option value="pm25">PM2.5</option><option value="pm1">PM1</option><option value="pm10">PM10</option><option value="co2">CO₂</option>
+        </select>
+      </div>
+      <div class="axe-controles" data-graphe="graphe-scatter"></div>
+      <div class="graphe"><canvas id="graphe-scatter"></canvas></div>
+      <p class="petit" id="stats-regression" aria-live="polite">En attente des données communes…</p>
+      <p class="petit" id="stats-decalage"></p>
+    </div>
+  </section>
+
+  <!-- ================= LE PROJET ================= -->
+  <section id="onglet-projet" role="tabpanel" hidden>
+    <div class="carte">
+      <h2>Comment ça marche</h2>
+      <div class="flux">
+        <div class="flux-etape"><b>La carte d'acquisition</b><span>Capteur de particules, de température et d'humidité</span></div>
+        <div class="flux-fleche" aria-hidden="true">→</div>
+        <div class="flux-etape"><b>Notre serveur de mesures</b><span>Reçoit et stocke les mesures</span></div>
+        <div class="flux-fleche" aria-hidden="true">→</div>
+        <div class="flux-etape"><b>Cette page</b><span>Dessine les courbes et calcule le niveau de qualité de l'air</span></div>
+      </div>
+    </div>
+    <div class="carte">
+      <h2>Notre histoire</h2>
+      <ol class="frise" id="frise"></ol>
+    </div>
+    <div class="carte">
+      <h2>Où est le capteur ?</h2>
+      <p class="muted" id="lieu"></p>
+      <div id="carte-lieu"></div>
+    </div>
+    <div class="carte">
+      <h2>L'équipe</h2>
+      <div class="equipe" id="equipe"></div>
+    </div>
+  </section>
+
+  <!-- ================= COMPRENDRE ================= -->
+  <section id="onglet-comprendre" role="tabpanel" hidden>
+    <div class="carte">
+      <h2>PM1, PM2.5, PM10 : c'est quoi ?</h2>
+      <p>Ce sont des particules en suspension dans l'air. Le chiffre indique leur diamètre maximal, en micromètres (µm). Plus elles sont petites, plus elles pénètrent profondément dans les voies respiratoires.</p>
+      <div class="tailles" aria-label="Tailles comparées, à l'échelle">
+        <div class="taille"><span class="rond cheveu" style="--d: 140px"></span><b>Un cheveu</b><small>≈ 70 µm d'épaisseur</small></div>
+        <div class="taille"><span class="rond" style="--d: 20px"></span><b>PM10</b><small>≤ 10 µm</small></div>
+        <div class="taille"><span class="rond" style="--d: 5px"></span><b>PM2.5</b><small>≤ 2,5 µm</small></div>
+        <div class="taille"><span class="rond" style="--d: 2px"></span><b>PM1</b><small>≤ 1 µm</small></div>
+      </div>
+      <p class="petit muted">Dessin à l'échelle (1 µm = 2 pixels) : une particule PM2.5 est environ 30 fois plus fine qu'un cheveu.</p>
+    </div>
+
+    <div class="carte">
+      <h2>Les repères de l'OMS</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Particules</th><th>Moyenne annuelle</th><th>Moyenne sur 24 h</th></tr></thead>
+          <tbody>
+            <tr><th>PM2.5</th><td>5 µg/m³</td><td>15 µg/m³</td></tr>
+            <tr><th>PM10</th><td>15 µg/m³</td><td>45 µg/m³</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="petit muted" style="margin-top: 10px">Valeurs guides 2021 de l'Organisation mondiale de la santé. Il n'existe pas de valeur guide pour les PM1.</p>
+    </div>
+
+    <div class="carte">
+      <h2>Notre échelle de couleurs</h2>
+      <p>Pour savoir en un coup d'œil où l'on en est, nous avons construit une échelle simple autour des deux valeurs guides de l'OMS pour les PM2.5. <b>Ce n'est pas l'indice officiel de la qualité de l'air</b> (indice ATMO).</p>
+      <ul class="legende-niveaux" id="legende-niveaux"></ul>
+    </div>
+
+    <div class="carte">
+      <h2>Sources</h2>
+      <ul class="sources">
+        <li><a href="https://www.airclim.org/who-air-quality-guidelines" target="_blank" rel="noopener">AirClim : résumé des lignes directrices OMS 2021 sur la qualité de l'air</a></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Données : nos capteurs et AtmoSud (station Marseille_Longchamp, FR03043) · Fond de carte : © les contributeurs d'OpenStreetMap · Graphes : Chart.js · Carte : Leaflet
+</footer>
+
+<script>
+// =====================================================================
+//  RÉGLAGES : à remplacer
+// =====================================================================
+const CLE = "e81e6a27239bf334796bbbc4a9b1989a";        // clé du groupe (32 caractères) : à coller ici, entre les guillemets
+const DEVICE_ID = "";  // adresse MAC d'une carte, ou "" pour toutes
+
+// Tout ce qui s'affiche dans l'onglet « Le projet » se règle ici.
+const PROJET = {
+  nom: "Air'ondelle",
+  slogan: "L'air que l'on respire, en direct",
+  lieu: "Remplacez ce texte par l'endroit où se trouve votre capteur.",
+  lat: 43.2965, lon: 5.3698,   // à remplacer par les coordonnées du capteur (ici : Marseille)
+  etapes: [
+    { date: "Étape 1", titre: "Le défi", texte: "Donner un critère de qualité sur l'air que l'on respire dans différents lieux de Marseille." },
+    { date: "Étape 2", titre: "Le capteur", texte: "Une carte équipée d'un capteur de particules fines (PM1, PM2.5, PM10), de température et d'humidité." },
+    { date: "Étape 3", titre: "L'envoi des données", texte: "La carte envoie ses mesures à intervalles réguliers vers notre serveur de données." },
+    { date: "Étape 4", titre: "Cette page", texte: "Courbes et verdict sont calculés en direct dans votre navigateur à partir de ces mesures." },
+    { date: "Et après ?", titre: "Les suites", texte: "Ajouter d'autres capteurs, comparer plusieurs lieux, croiser avec la météo…" },
+  ],
+  equipe: [
+    { nom: "Clément Louvet", role: "Code capteur, Supervision" },
+    { nom: "Joris Bultel", role: "Code capteur, Code site" },
+    { nom: "Loan Debaisieux", role: "Conception boîte du capteur" },
+    { nom: "Khemis Daineche", role: "Conception boîte du capteur" },
+  ],
+};
+
+// Onglet « Aujourd'hui » : une moyenne par intervalle selon la période.
+const MOYENNE = { "-6h": "5m", "-24h": "15m", "-7d": "1h" };
+
+// Onglet « Courbes » : libellés des intervalles proposés
+const LIBELLE_PAS = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "30m": "30 min", "1h": "1 h" };
+// Intervalle choisi automatiquement selon la durée affichée (assez de points sans alourdir la page)
+function pasAuto(ms) {
+  const h = ms / 3.6e6;
+  if (h <= 6) return "5m";
+  if (h <= 24) return "15m";
+  if (h <= 48) return "30m";
+  return "1h";
+}
+
+// Nom affiché, unité et couleur de chaque champ de l'API
+const CHAMPS = {
+  pm1:  ["PM1", "µg/m³", "#8b5cf6"],
+  pm25: ["PM2.5", "µg/m³", "#0f9d8f"],
+  pm10: ["PM10", "µg/m³", "#e0a100"],
+  temp: ["Température", "°C", "#e5502e"],
+  hum:  ["Humidité", "%", "#2f7fd1"],
+  co2:  ["CO₂", "ppm", "#64748b"],
+};
+
+// Valeurs guides OMS 2021 (µg/m³)
+const OMS = { pm25_jour: 15, pm25_an: 5, pm10_jour: 45, pm10_an: 15 };
+
+// Échelle de niveaux (PM2.5), construite autour des valeurs guides de l'OMS (capteur extérieur)
+const NIVEAUX = [
+  { max: 5,        nom: "Excellent", msg: "Air très pur.", plage: "≤ 5",    detail: "Sous la valeur guide annuelle de l'OMS" },
+  { max: 15,       nom: "Bon",       msg: "Sous la valeur guide de l'OMS.", plage: "5 – 15", detail: "Sous la valeur guide journalière de l'OMS" },
+  { max: 25,       nom: "Moyen",     msg: "Au-dessus de la recommandation de l'OMS.", plage: "15 – 25", detail: "Jusqu'à 1,7 fois la valeur guide journalière" },
+  { max: 50,       nom: "Dégradé",   msg: "Air chargé en particules : limitez les efforts intenses dehors, surtout si vous êtes sensible.", plage: "25 – 50", detail: "Jusqu'à 3,3 fois la valeur guide journalière" },
+  { max: Infinity, nom: "Mauvais",   msg: "Air très chargé : évitez les efforts intenses dehors.", plage: "> 50", detail: "Plus de 3,3 fois la valeur guide journalière" },
+];
+
+// =====================================================================
+//  Outils
+// =====================================================================
+const $ = id => document.getElementById(id);
+const css = nom => getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
+const nfN = (v, d = 1) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const niveauDe = pm => NIVEAUX.findIndex(n => pm <= n.max);
+const heure = t => new Date(t).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+const pad2 = n => String(n).padStart(2, "0");
+const versInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+// Onglet « Aujourd'hui »
+const donnees = { points: [], periode: "-24h", atmoPoints: {} };
+// Onglet « Courbes » : mode "preset" (fenêtre qui glisse jusqu'à maintenant) ou "perso" (dates choisies)
+const courbes = { points: [], pointsComparaison: [], atmoPoints: {}, pmCompare: [], mode: "preset", heures: 24, debut: null, fin: null, pas: "15m", charge: false };
+const graphes = {};   // les graphes déjà dessinés, à remplacer au rechargement
+const curseursActifs = {}; // état indépendant du curseur pour chaque graphique
+// Limites de l'axe vertical de chaque graphe : null = automatique
+const axes = {
+  "graphe-pm":   { min: null, max: null },
+  "graphe-temp": { min: null, max: null },
+  "graphe-hum":  { min: null, max: null },
+  "graphe-co2":  { min: null, max: null },
+  "graphe-scatter": { min: null, max: null },
+};
+
+// =====================================================================
+//  Données : serveur AirCarto
+// =====================================================================
+// Demande les mesures au serveur (start relatif, ex. "-24h") et renvoie la liste des points.
+async function chargerMesures(start, freq) {
+  const params = new URLSearchParams({ key: CLE, start: start, freq: freq });
+  if (DEVICE_ID) params.set("device_id", DEVICE_ID);
+  const reponse = await fetch("https://api.aircarto.fr/iut-amu/data?" + params);
+  const json = await reponse.json();
+  if (!json.ok) {
+    // Le serveur explique toujours l'erreur dans "message"
+    throw new Error(json.message);
+  }
+  return json.points;
+}
+
+// AtmoSud : station Marseille_Longchamp (FR03043), mesures au quart d'heure.
+// date_debut correspond au début du quart d'heure et les horodatages sont en UTC.
+async function chargerAtmoSud(debut, fin, polluant) {
+  const url = new URL("https://api.atmosud.org/observations/stations/mesures");
+  url.search = new URLSearchParams({format:"json", station_id:"FR03043", nom_polluant:polluant,
+    temporalite:"quart-horaire", date_debut:debut.toISOString(), date_fin:fin.toISOString()}).toString();
+  const reponse = await fetch(url);
+  if (!reponse.ok) throw new Error("AtmoSud a répondu HTTP " + reponse.status);
+  const json = await reponse.json();
+  const lignes = Array.isArray(json) ? json : ["data","observations","mesures","results","result","items"].map(k => json?.[k]).find(Array.isArray);
+  if (!lignes) throw new Error("Format de réponse AtmoSud non reconnu.");
+  return lignes.map(p => ({time:dateAtmoUTC(p.date_debut ?? p.time ?? p.timestamp ?? p.date), value:nombreAtmo(p)}))
+    .filter(p => Number.isFinite(p.time) && Number.isFinite(p.value) && p.time >= +debut && p.time < +fin);
+}
+function dateAtmoUTC(raw) {
+  if (raw == null) return NaN;
+  if (typeof raw === "number") return raw < 1e12 ? raw * 1000 : raw;
+  const s = String(raw).trim();
+  const fr = s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (fr) return Date.UTC(+fr[3], +fr[2]-1, +fr[1], +fr[4], +fr[5], +(fr[6] || 0));
+  return Date.parse(s);
+}
+function nombreAtmo(p) {
+  for (const k of ["valeur","value","concentration","mesure","val","valeur_brute"]) {
+    if (p[k] !== null && p[k] !== undefined && p[k] !== "" && Number.isFinite(Number(p[k]))) return Number(p[k]);
+  }
+  return NaN;
+}
+
+// =====================================================================
+//  Bandeau vedette
+// =====================================================================
+function rendreHero(points) {
+  const derniere = points[points.length - 1];
+  const pm = derniere.pm25;
+  const hero = $("hero");
+  if (typeof pm !== "number") {
+    $("hero-valeur").textContent = "–";
+    $("hero-niveau").textContent = "PM2.5 non reçu";
+    $("hero-msg").textContent = "Ce capteur n'a pas envoyé de PM2.5 sur la dernière mesure.";
+    $("hero-maj").textContent = "";
+    return;
+  }
+  const i = niveauDe(pm);
+  hero.style.setProperty("--hero", "var(--h" + i + ")");
+  $("hero-valeur").textContent = nfN(pm, 1);
+  $("hero-niveau").textContent = NIVEAUX[i].nom;
+  $("hero-msg").textContent = NIVEAUX[i].msg;
+  $("jauge-curseur").style.left = Math.min(pm / 60, 1) * 100 + "%";
+  $("hero-maj").textContent = "Mesure du " + new Date(derniere.time).toLocaleString("fr-FR");
+  majParticules(pm);
+}
+
+// Petite courbe sans axes pour les tuiles
+function sparkline(points, champ, couleur) {
+  const v = points.map(p => p[champ]).filter(x => typeof x === "number");
+  if (v.length < 2) return "";
+  const d = v.slice(-60), n = d.length, mn = Math.min(...d), mx = Math.max(...d), h = 28, w = 100;
+  const pts = d.map((x, i) =>
+    (i / (n - 1) * w).toFixed(1) + "," + (mx === mn ? h / 2 : h - 2 - (x - mn) / (mx - mn) * (h - 4)).toFixed(1)).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">` +
+    `<polyline points="${pts}" fill="none" stroke="${couleur}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+// =====================================================================
+//  Tuiles de dernière mesure
+// =====================================================================
+function rendreTuiles(points) {
+  const derniere = points[points.length - 1];
+  const html = Object.keys(CHAMPS)
+    .filter(c => typeof derniere[c] === "number")
+    .map(c => {
+      const [nom, unite, couleur] = CHAMPS[c];
+      const v = derniere[c];
+      let extra = "";
+      if (c === "pm25") extra = nfN(v / OMS.pm25_jour * 100, 0) + " % de la valeur guide OMS (24 h)";
+      else if (c === "pm10") extra = nfN(v / OMS.pm10_jour * 100, 0) + " % de la valeur guide OMS (24 h)";
+      else if (c === "pm1") extra = "Pas de valeur guide OMS";
+      return `<div class="tuile"><div class="nom"><i style="background:${couleur}"></i>${nom}</div>` +
+        `<div class="val">${nfN(v, c === "hum" ? 0 : 1)}<small>${unite}</small></div>` +
+        `<div class="extra">${extra}</div>${sparkline(points, c, couleur)}</div>`;
+    });
+  $("tuiles").innerHTML = html.join("");
+}
+
+// Tuiles AtmoSud séparées : mêmes paramètres et présentation, source explicitement identifiée.
+function rendreTuilesAtmo(atmoParChamp) {
+  const couleurs = { pm1:"#2563eb", pm25:"#dc2626", pm10:"#0891b2", temp:"#9333ea", hum:"#0f766e", co2:"#c2410c" };
+  const disponibles = Object.keys(CHAMPS).filter(c => !["temp","hum"].includes(c) && (atmoParChamp[c] || []).length);
+  const html = disponibles.map(c => {
+    const serie = atmoParChamp[c].slice().sort((a,b)=>a.time-b.time);
+    const derniere = serie[serie.length-1];
+    const [nom, unite] = CHAMPS[c], couleur = couleurs[c] || "#2563eb";
+    const points = serie.map(p => ({time:new Date(p.time).toISOString(), [c]:p.value}));
+    return `<div class="tuile atmo"><div class="nom"><i style="background:${couleur}"></i>${nom}</div>`+
+      `<span class="source">AtmoSud · Marseille Longchamp</span>`+
+      `<div class="val">${nfN(derniere.value, c === "hum" ? 0 : 1)}<small>${unite}</small></div>`+
+      `<div class="extra">Dernier relevé : ${new Date(derniere.time).toLocaleString("fr-FR")}</div>`+
+      `${sparkline(points,c,couleur)}</div>`;
+  });
+  $("tuiles-atmo").innerHTML = html.length ? html.join("") : '<p class="petit muted">Aucune mesure AtmoSud disponible pour cette période et ces paramètres.</p>';
+  const note = $("atmo-aujourdhui-note");
+  if (note) note.textContent = html.length
+    ? "Données de la station FR03043, distinctes de nos capteurs. Les mesures les plus récentes peuvent être provisoires et corrigées par AtmoSud."
+    : "L’API AtmoSud n’a renvoyé aucune mesure exploitable sur cette période. Les mesures de nos capteurs restent indépendantes.";
+}
+
+// Synthèse des moyennes et comparaison aux guides OMS 24 h.
+function moyenneChamp(points, champ, debutMs = -Infinity) {
+  const vals = points.filter(p => Date.parse(p.time) >= debutMs && Number.isFinite(p[champ])).map(p => p[champ]);
+  return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+}
+function moyenneAtmoChamp(points, debutMs = -Infinity) {
+  const vals = (points||[]).filter(p => p.time >= debutMs && Number.isFinite(p.value)).map(p=>p.value);
+  return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+}
+function ligneRecap(nom, valeur, unite, seuil, periodeValide) {
+  if (valeur === null) return `<div class="recap-ligne"><span>${nom}</span><span class="recap-statut info">Donnée indisponible</span></div>`;
+  const v = `${nfN(valeur,1)} ${unite}`;
+  // La grille PM10 est proportionnée à la grille PM2.5 autour des repères OMS journaliers.
+  const limites = nom === "PM10" ? [15,45,75,150] : [5,15,25,50];
+  const index = limites.findIndex(max => valeur <= max);
+  const niveau = NIVEAUX[index < 0 ? NIVEAUX.length-1 : index].nom;
+  const statut = `Qualité de l’air : ${niveau}`;
+  return `<div class="recap-ligne"><span>${nom} · ${v}</span><span class="recap-statut ${index <= 1 ? 'ok' : 'depasse'}" title="${periodeValide ? 'Classement indicatif à partir de la moyenne sur 24 h.' : 'Classement indicatif à partir de la période sélectionnée.'}">${statut}</span></div>`;
+}
+function rendreLegendeAir() {
+  const descriptions = [
+    "Concentration très faible en particules fines.",
+    "Concentration faible, dans les repères journaliers OMS.",
+    "Concentration modérée, au-dessus du repère journalier OMS.",
+    "Concentration élevée : les personnes sensibles peuvent limiter les efforts prolongés dehors.",
+    "Concentration très élevée : mieux vaut éviter les efforts physiques intenses à l’extérieur."
+  ];
+  const couleurs = ["var(--h0)","var(--h1)","var(--h2)","var(--h3)","var(--h4)"];
+  $("legende-air-contenu").innerHTML = NIVEAUX.map((n,i)=>`<div class="legende-niveau" style="--niveau:${couleurs[i]}"><b>${n.nom} · ${n.plage} µg/m³</b><span>${descriptions[i]}</span></div>`).join("");
+}
+
+function rendreRecapitulatif(points, atmo, periode) {
+  const debut = Date.now() - 24*3600000;
+  const moyenneAir = c => moyenneChamp(points,c,debut);
+  const moyenneStation = c => moyenneAtmoChamp(atmo[c],debut);
+  const valide = periode === '-24h';
+  $('recap-note').textContent = valide
+    ? 'Moyennes sur 24 h comparées aux valeurs guides OMS : PM2.5 ≤ 15 µg/m³ et PM10 ≤ 45 µg/m³.'
+    : 'Moyennes calculées sur la période sélectionnée. La comparaison aux valeurs guides OMS sur 24 h est indicative lorsque la période diffère de 24 h.';
+  const bloc = (titre, fn) => `<div class="recap-item"><h3>${titre}</h3>`+
+    ligneRecap('PM2.5',fn('pm25'),'µg/m³',OMS.pm25_jour,valide)+
+    ligneRecap('PM10',fn('pm10'),'µg/m³',OMS.pm10_jour,valide)+
+    `</div>`;
+  $('recap-contenu').innerHTML = bloc('Nos capteurs Air’ondelle',moyenneAir)+bloc('AtmoSud · Marseille Longchamp',moyenneStation);
+}
+
+// =====================================================================
+//  Graphes
+// =====================================================================
+// Dessine (ou redessine) un graphe avec une courbe par champ, plus d'éventuelles lignes de seuil.
+function majMenuCourbes(idCanvas, jeux) {
+  const div=document.querySelector(`.axe-controles[data-graphe="${idCanvas}"]`), g=graphes[idCanvas];
+  if(!div||!g) return;
+  // Ne pas supprimer le menu de réglage de l’axe Y, qui partage le même conteneur.
+  div.querySelector(".menu-courbes:not(.menu-axe)")?.remove();
+  const details=document.createElement("details"); details.className="menu-courbes menu-series";
+  const summary=document.createElement("summary"); summary.textContent="Afficher / masquer les courbes"; details.appendChild(summary);
+  const options=document.createElement("div"); options.className="menu-courbes-options";
+  jeux.forEach((serie,index)=>{
+    const label=document.createElement("label"), input=document.createElement("input"); input.type="checkbox"; input.checked=g.isDatasetVisible(index);
+    const pastille=document.createElement("span"); pastille.className="pastille"; pastille.style.background=serie.borderColor||"#888";
+    const nom=document.createElement("span"); nom.textContent=serie.label||`Courbe ${index+1}`;
+    input.addEventListener("change",()=>{g.setDatasetVisibility(index,input.checked);g.update();});
+    label.append(input,pastille,nom); options.appendChild(label);
+  });
+  details.appendChild(options); div.appendChild(details);
+  div.querySelector('.menu-curseur')?.remove();
+  const curseur=document.createElement('details'); curseur.className='menu-courbes menu-curseur';
+  const titre=document.createElement('summary'); titre.textContent='Curseur'; curseur.appendChild(titre);
+  const panneau=document.createElement('div'); panneau.className='menu-courbes-options';
+  const label=document.createElement('label'), check=document.createElement('input'); check.type='checkbox'; check.checked=curseursActifs[idCanvas] !== false;
+  const texte=document.createElement('span'); texte.textContent='Afficher le curseur et les valeurs';
+  check.addEventListener('change',()=>{
+    curseursActifs[idCanvas]=check.checked; g.$curseurActif=check.checked; g.$curseurIndex=null;
+    afficherValeursCurseur(g,null); g.draw();
+  });
+  label.append(check,texte); panneau.appendChild(label); curseur.appendChild(panneau); div.appendChild(curseur);
+}
+
+const pluginCurseur = {
+  id: 'curseurAirondelle',
+  afterDraw(chart) {
+    const index = chart.$curseurIndex;
+    if (chart.$curseurActif === false || index == null || !chart.chartArea) return;
+    const meta = chart.getDatasetMeta(0), point = meta?.data?.[index];
+    if (!point) return;
+    const x = point.getProps(['x'], true).x, {top,bottom} = chart.chartArea;
+    const ctx = chart.ctx; ctx.save(); ctx.beginPath(); ctx.setLineDash([4,4]);
+    ctx.strokeStyle = css('--muted'); ctx.lineWidth = 1; ctx.moveTo(x,top); ctx.lineTo(x,bottom); ctx.stroke(); ctx.restore();
+  }
+};
+function afficherValeursCurseur(chart, index) {
+  const box = chart.canvas.parentElement.querySelector('.curseur-info');
+  if (chart.$curseurActif === false || !box || index == null || index < 0) { if(box) box.hidden=true; return; }
+  const labels = chart.data.labels || [];
+  const horodatage = chart.$horodatages?.[index];
+  const date = horodatage ? new Date(horodatage).toLocaleString('fr-FR') : labels[index];
+  const lignes = chart.data.datasets.map((ds,i)=>{
+    if (ds.seuil || !chart.isDatasetVisible(i)) return '';
+    const v=ds.data[index]; if(v===null || v===undefined || !Number.isFinite(Number(v))) return '';
+    return `<span class="curseur-val"><span>${esc(ds.label)}</span><b>${nfN(Number(v),1)} ${esc(ds.unite||'')}</b></span>`;
+  }).filter(Boolean).join('');
+  box.innerHTML = `<b>${esc(date)}</b>${lignes || '<span>Aucune valeur à cet instant</span>'}`;
+  box.hidden=false;
+}
+
+function dessiner(idCanvas, points, champs, seuils = [], seriesExternes = []) {
+  if (!window.Chart) return 0;
+  const etiquettes = points.map(p => heure(p.time));
+  const jeux = champs
+    .filter(c => points.some(p => p[c] !== undefined && p[c] !== null))   // seulement les champs mesurés
+    .map(c => ({
+      label: CHAMPS[c][0] + " · Nos capteurs Air’ondelle", unite: CHAMPS[c][1],
+      data: points.map(p => p[c] ?? null),                                // null = trou dans la courbe
+      borderColor: CHAMPS[c][2], backgroundColor: CHAMPS[c][2] + "22",
+      fill: champs.length === 1, tension: 0.3,
+      pointRadius: 0, pointHoverRadius: 4, borderWidth: 2.2,
+    }));
+  seriesExternes.forEach(s => jeux.push({
+    label:s.label, unite:s.unite || CHAMPS[s.champ.replace(/^atmo_/, "")][1], data:points.map(p => p[s.champ] ?? null),
+    borderColor:s.couleur, backgroundColor:s.couleur + "22", borderDash:[7,5],
+    borderWidth:2.2, pointRadius:0, pointHoverRadius:4, tension:0.3, fill:false,
+  }));
+  if (jeux.length) {
+    seuils.forEach(s => jeux.push({
+      label: s.label, seuil: true, data: points.map(() => s.valeur),
+      borderColor: s.couleur, borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, hidden: !!s.cache, fill: false,
+    }));
+  }
+  const texte = css("--muted"), grille = css("--line");
+  const lim = axes[idCanvas] || { min: null, max: null };
+  if (graphes[idCanvas]) graphes[idCanvas].destroy();
+  const zone = $(idCanvas).parentElement;
+  zone.querySelector('.curseur-info')?.remove();
+  const info = document.createElement('div'); info.className='curseur-info'; info.hidden=true; zone.appendChild(info);
+  graphes[idCanvas] = new Chart($(idCanvas), {
+    type: "line",
+    data: { labels: etiquettes, datasets: jeux },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      onHover: (event, elements, chart) => {
+        if (chart.$curseurActif === false) return;
+        if (event.type === 'mouseout' || event.type === 'mouseleave') { chart.$curseurIndex=null; afficherValeursCurseur(chart,null); chart.draw(); return; }
+        const index = elements?.length ? elements[0].index : null;
+        if (index !== chart.$curseurIndex) { chart.$curseurIndex=index; afficherValeursCurseur(chart,index); chart.draw(); }
+      },
+      plugins: {
+        legend: { display: false },
+        // Pas de fenêtre flottante au clic/toucher sur la courbe.
+        tooltip: { enabled: false },
+      },
+      scales: {
+        x: { ticks: { maxTicksLimit: 8, maxRotation: 0, color: texte }, grid: { display: false } },
+        // Axe vertical : automatique tant que min / max ne sont pas renseignés
+        y: {
+          beginAtZero: champs[0] !== "temp" && champs[0] !== "hum",
+          min: lim.min ?? undefined, max: lim.max ?? undefined,
+          ticks: { color: texte }, grid: { color: grille },
+        },
+      },
+    },
+    plugins: [pluginCurseur],
+  });
+  graphes[idCanvas].$horodatages = points.map(p=>p.time);
+  graphes[idCanvas].$curseurActif = curseursActifs[idCanvas] !== false;
+  majMenuCourbes(idCanvas, jeux);
+  majPlaceholders(idCanvas);
+  return jeux.length;
+}
+
+function moyennerParQuart(points, champ) {
+  const groupes = new Map();
+  points.forEach(p => {
+    const t=Date.parse(p.time), v=p[champ]; if(!Number.isFinite(t)||typeof v!=="number") return;
+    const q=Math.floor(t/900000)*900000; if(!groupes.has(q)) groupes.set(q,[]); groupes.get(q).push(v);
+  });
+  return new Map([...groupes].map(([t,v])=>[t,v.reduce((a,b)=>a+b,0)/v.length]));
+}
+function moyenneAtmoParQuart(points) {
+  const groupes=new Map(); points.forEach(p=>{const q=Math.floor(p.time/900000)*900000;if(!groupes.has(q))groupes.set(q,[]);groupes.get(q).push(p.value)});
+  return new Map([...groupes].map(([t,v])=>[t,v.reduce((a,b)=>a+b,0)/v.length]));
+}
+function construireComparaison(points, atmoParChamp, debutComplet = -Infinity, finComplet = Infinity) {
+  const champs=["pm1","pm25","pm10","temp","hum","co2"];
+  const air=Object.fromEntries(champs.map(c=>[c,moyennerParQuart(points,c)]));
+  const atmo=Object.fromEntries(champs.map(c=>[c,moyenneAtmoParQuart(atmoParChamp[c]||[])]));
+  // Ne comparer que des quarts d'heure entièrement compris dans la période choisie.
+  for (const c of champs) {
+    for (const t of [...air[c].keys()]) if (t < debutComplet || t + 900000 > finComplet) air[c].delete(t);
+    for (const t of [...atmo[c].keys()]) if (t < debutComplet || t + 900000 > finComplet) atmo[c].delete(t);
+  }
+  const resultats=[];
+  const instants=[...new Set(champs.flatMap(c=>[...air[c].keys(),...atmo[c].keys()]))].sort((a,b)=>a-b);
+  instants.forEach(t=>{
+    const p={time:new Date(t).toISOString()};
+    champs.forEach(c=>{
+      p[c]=air[c].has(t)?air[c].get(t):null;
+      p["atmo_"+c]=atmo[c].has(t)?atmo[c].get(t):null;
+    });
+    resultats.push(p);
+  });
+  const comptes=Object.fromEntries(champs.map(c=>[c,[...air[c].keys()].filter(t=>atmo[c].has(t)).length]));
+  return {points:resultats,comptes};
+}
+function pairesPour(points, champ) {
+  return points.filter(p=>Number.isFinite(p[champ])&&Number.isFinite(p["atmo_"+champ]))
+    .map(p=>({x:p[champ],y:p["atmo_"+champ],time:Date.parse(p.time)}));
+}
+function calculerRegression(paires) {
+  const n=paires.length;
+  if(n<2) return null;
+  const mx=paires.reduce((a,p)=>a+p.x,0)/n, my=paires.reduce((a,p)=>a+p.y,0)/n;
+  const varianceX=paires.reduce((a,p)=>a+(p.x-mx)**2,0);
+  if(varianceX===0) return null;
+  const covariance=paires.reduce((a,p)=>a+(p.x-mx)*(p.y-my),0);
+  const pente=covariance/varianceX, ordonnee=my-pente*mx;
+  const sst=paires.reduce((a,p)=>a+(p.y-my)**2,0);
+  const sse=paires.reduce((a,p)=>a+(p.y-(pente*p.x+ordonnee))**2,0);
+  const r2=sst===0?NaN:1-sse/sst;
+  return {n,pente,ordonnee,r2,mx,my};
+}
+function trouverDecalage(points, champ) {
+  const air=moyennerParQuart(points,champ), atmo=moyenneAtmoParQuart(courbes.atmoPoints[champ]||[]);
+  let meilleur=null;
+  // lag positif : l'horodatage AirCarto est postérieur à celui d'AtmoSud (retard AirCarto).
+  for(let lag=-8;lag<=8;lag++) {
+    const p=[];
+    atmo.forEach((v,t)=>{const a=air.get(t+lag*900000);if(Number.isFinite(a))p.push({x:a,y:v});});
+    const reg=calculerRegression(p);
+    if(reg&&reg.n>=5&&Number.isFinite(reg.r2)&&(!meilleur||reg.r2>meilleur.r2)) meilleur={lag,...reg};
+  }
+  if(!meilleur||meilleur.r2<0.1) return "Décalage temporel : pas de décalage fiable détecté avec ces données.";
+  if(meilleur.lag===0) return `Décalage temporel : aucun décalage net détecté (R² maximal ${nfN(meilleur.r2,2)}).`;
+  const min=Math.abs(meilleur.lag)*15;
+  return `Décalage temporel estimé : nos capteurs ${meilleur.lag>0?"en retard":"en avance"} d’environ ${min} min (R² maximal ${nfN(meilleur.r2,2)}).`;
+}
+function rendreNuage(champ) {
+  const canvas=$("graphe-scatter"), stats=$("stats-regression"), decalage=$("stats-decalage");
+  if(!canvas) return;
+  if(graphes["graphe-scatter"]){graphes["graphe-scatter"].destroy();delete graphes["graphe-scatter"];}
+  const p=pairesPour(courbes.pmCompare,champ), reg=calculerRegression(p);
+  const nom=CHAMPS[champ][0], unite=CHAMPS[champ][1];
+  if(!p.length){stats.textContent=`Aucune paire de mesures commune disponible pour ${nom}.`;decalage.textContent="";return;}
+  const datasets=[{label:"Paires nos capteurs / AtmoSud",data:p.map(v=>({x:v.x,y:v.y,time:v.time})),backgroundColor:"#2563eb",pointRadius:4}];
+  if(reg){
+    const xs=p.map(v=>v.x),xmin=Math.min(...xs),xmax=Math.max(...xs);
+    datasets.push({label:"Régression linéaire",type:"line",data:[{x:xmin,y:reg.pente*xmin+reg.ordonnee},{x:xmax,y:reg.pente*xmax+reg.ordonnee}],borderColor:"#e5502e",borderWidth:2,pointRadius:0,fill:false});
+    stats.textContent=`${nom} · n = ${reg.n} · pente = ${nfN(reg.pente,3)} · ordonnée à l’origine = ${nfN(reg.ordonnee,3)} · R² = ${nfN(reg.r2,3)}.`;
+  } else stats.textContent=`${nom} · ${p.length} paire(s), régression impossible (variation insuffisante ou trop peu de points).`;
+  decalage.textContent=(champ==="co2"?"Décalage temporel CO₂ : ":"Décalage temporel : ")+trouverDecalage(courbes.pointsComparaison,champ);
+  const texte=css("--muted"),grille=css("--line");
+  const lim=axes["graphe-scatter"]||{min:null,max:null};
+  const zone=canvas.parentElement; zone.querySelector('.curseur-info')?.remove();
+  const info=document.createElement('div'); info.className='curseur-info'; info.hidden=true; zone.appendChild(info);
+  graphes["graphe-scatter"]=new Chart(canvas,{type:"scatter",data:{datasets},options:{responsive:true,maintainAspectRatio:false,
+    onHover:(event,elements,chart)=>{
+      if(chart.$curseurActif===false) return;
+      const el=elements?.[0], box=chart.canvas.parentElement.querySelector('.curseur-info');
+      if(!el){box.hidden=true;return;}
+      const point=chart.data.datasets[el.datasetIndex].data[el.index];
+      const date=point.time?new Date(point.time).toLocaleString('fr-FR'):'';
+      box.innerHTML=`<b>${esc(date)}</b><span class="curseur-val"><span>Nos capteurs</span><b>${nfN(point.x,1)} ${esc(unite)}</b></span><span class="curseur-val"><span>AtmoSud</span><b>${nfN(point.y,1)} ${esc(unite)}</b></span>`; box.hidden=false;
+    },
+    plugins:{legend:{display:false},tooltip:{enabled:false}},
+    scales:{x:{type:"linear",title:{display:true,text:`Nos capteurs (${unite})`,color:texte},ticks:{color:texte},grid:{color:grille}},y:{min:lim.min??undefined,max:lim.max??undefined,title:{display:true,text:`AtmoSud (${unite})`,color:texte},ticks:{color:texte},grid:{color:grille}}}}});
+  graphes["graphe-scatter"].$curseurActif=curseursActifs["graphe-scatter"]!==false;
+  majMenuCourbes("graphe-scatter",datasets);
+  majPlaceholders("graphe-scatter");
+}
+function rendreGraphes(points, comparaison) {
+  // Toujours conserver les mesures brutes de nos capteurs comme base des courbes.
+  // Les valeurs AtmoSud sont simplement ajoutées au quart d’heure correspondant :
+  // une comparaison incomplète ne peut donc plus faire disparaître nos séries.
+  const parQuart = new Map((comparaison?.points || []).map(p => [Math.floor(Date.parse(p.time)/900000)*900000, p]));
+  const donneesGraphes = points.map(p => {
+    const quart = Math.floor(Date.parse(p.time)/900000)*900000;
+    const commun = parQuart.get(quart) || {};
+    return {...p, atmo_pm1:commun.atmo_pm1 ?? null, atmo_pm25:commun.atmo_pm25 ?? null,
+      atmo_pm10:commun.atmo_pm10 ?? null, atmo_co2:commun.atmo_co2 ?? null};
+  });
+  const couleursAtmo = { pm1: "#2563eb", pm25: "#dc2626", pm10: "#0891b2", co2: "#c2410c" };
+  const series=(champ)=>comparaison?[{champ:"atmo_"+champ,label:CHAMPS[champ][0]+" · AtmoSud Longchamp",couleur:couleursAtmo[champ]||"#2563eb",unite:CHAMPS[champ][1]}]:[];
+  dessiner("graphe-pm",donneesGraphes,["pm1","pm25","pm10"],[
+    {label:"Valeur guide OMS PM2.5 24 h (15)",valeur:OMS.pm25_jour,couleur:"#e5502e"},
+    {label:"Valeur guide OMS PM10 24 h (45)",valeur:OMS.pm10_jour,couleur:"#e0a100",cache:true},
+  ],[...series("pm1"),...series("pm25"),...series("pm10")]);
+  dessiner("graphe-temp",points,["temp"],[]);
+  dessiner("graphe-hum",points,["hum"],[]);
+  dessiner("graphe-co2",donneesGraphes,["co2"],[],series("co2"));
+  rendreNuage($("champ-scatter")?.value||"pm25");
+}
+function viderCourbes() {
+  Object.keys(axes).forEach(id => { if (graphes[id]) { graphes[id].destroy(); delete graphes[id]; } });
+}
+
+// =====================================================================
+//  Réglage des axes verticaux (automatique par défaut)
+// =====================================================================
+// Affiche dans les cases vides la valeur automatique actuelle (« auto : 12 »).
+function majPlaceholders(id) {
+  const g = graphes[id], div = document.querySelector(`.axe-controles[data-graphe="${id}"]`);
+  if (!g || !div || !g.scales || !g.scales.y) return;
+  const arrondi = x => String(Math.round(x * 10) / 10).replace(".", ",");
+  div.querySelector('[data-lim="min"]').placeholder = "auto : " + arrondi(g.scales.y.min);
+  div.querySelector('[data-lim="max"]').placeholder = "auto : " + arrondi(g.scales.y.max);
+}
+
+function appliquerAxes(id) {
+  const g = graphes[id], a = axes[id];
+  const div = document.querySelector(`.axe-controles[data-graphe="${id}"]`);
+  const invalide = a.min !== null && a.max !== null && a.min >= a.max;
+  div.querySelectorAll("input").forEach(i => i.classList.toggle("invalide", invalide));
+  if (invalide || !g) return;   // min doit rester inférieur à max
+  g.options.scales.y.min = a.min ?? undefined;
+  g.options.scales.y.max = a.max ?? undefined;
+  g.update("none");
+  majPlaceholders(id);
+}
+
+function construireAxes() {
+  document.querySelectorAll(".axe-controles").forEach(div => {
+    const id = div.dataset.graphe;
+    div.innerHTML =
+      `<details class="menu-courbes menu-axe"><summary>Réglage de l’axe Y</summary><div class="menu-courbes-options axe-options">`+
+      `<label>Minimum <input type="number" step="any" data-lim="min" placeholder="auto"></label>`+
+      `<label>Maximum <input type="number" step="any" data-lim="max" placeholder="auto"></label>`+
+      `<button class="bouton" type="button" data-reset title="Revenir au réglage automatique">↺ Échelle automatique</button>`+
+      `</div></details>`;
+    div.querySelectorAll("input").forEach(inp => inp.addEventListener("input", () => {
+      const v = inp.value.trim() === "" ? null : Number(inp.value);
+      axes[id][inp.dataset.lim] = (v === null || isNaN(v)) ? null : v;
+      appliquerAxes(id);
+    }));
+    div.querySelector("[data-reset]").addEventListener("click", () => {
+      axes[id] = { min: null, max: null };
+      div.querySelectorAll("input").forEach(i => { i.value = ""; });
+      appliquerAxes(id);
+    });
+  });
+}
+
+// =====================================================================
+//  Particules animées dans le bandeau (leur nombre suit le taux de PM2.5)
+// =====================================================================
+const anim = {
+  cv: null, cx: null, parts: [], raf: 0, l: 0, h: 0, dpr: 1,
+  reduit: matchMedia("(prefers-reduced-motion: reduce)").matches,
+};
+function nouvelleParticule() {
+  return {
+    x: Math.random() * (anim.l || 600), y: Math.random() * (anim.h || 300),
+    r: 0.8 + Math.random() * 3.2, a: 0.15 + Math.random() * 0.4,
+    vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.25,
+  };
+}
+function animTaille() {
+  const r = anim.cv.parentElement.getBoundingClientRect();
+  anim.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  anim.l = r.width; anim.h = r.height;
+  anim.cv.width = Math.max(1, r.width * anim.dpr);
+  anim.cv.height = Math.max(1, r.height * anim.dpr);
+  animDessiner(false);
+}
+function animDessiner(avancer) {
+  const cx = anim.cx;
+  cx.setTransform(anim.dpr, 0, 0, anim.dpr, 0, 0);
+  cx.clearRect(0, 0, anim.l, anim.h);
+  for (const p of anim.parts) {
+    if (avancer) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < -5) p.x = anim.l + 5; else if (p.x > anim.l + 5) p.x = -5;
+      if (p.y < -5) p.y = anim.h + 5; else if (p.y > anim.h + 5) p.y = -5;
+    }
+    cx.beginPath();
+    cx.fillStyle = "rgba(255,255,255," + p.a + ")";
+    cx.arc(p.x, p.y, p.r, 0, 6.2832);
+    cx.fill();
+  }
+}
+function animBoucle() { animDessiner(true); anim.raf = requestAnimationFrame(animBoucle); }
+function animDemarrer() {
+  if (anim.raf || anim.reduit || document.hidden || ongletActif !== "aujourdhui") return;
+  anim.raf = requestAnimationFrame(animBoucle);
+}
+function animArreter() { cancelAnimationFrame(anim.raf); anim.raf = 0; }
+function majParticules(pm) {
+  const cible = Math.max(10, Math.min(170, Math.round(pm * 3.2)));
+  while (anim.parts.length < cible) anim.parts.push(nouvelleParticule());
+  if (anim.parts.length > cible) anim.parts.length = cible;
+  if (anim.reduit) animDessiner(false);
+}
+function animInit() {
+  anim.cv = $("particules");
+  anim.cx = anim.cv.getContext("2d");
+  new ResizeObserver(animTaille).observe(anim.cv.parentElement);
+  animTaille();
+  document.addEventListener("visibilitychange", () => document.hidden ? animArreter() : animDemarrer());
+}
+
+// =====================================================================
+//  Onglets « Le projet » et « Comprendre »
+// =====================================================================
+function rendreProjet() {
+  $("nom-projet").textContent = PROJET.nom;
+  $("slogan").textContent = PROJET.slogan;
+  document.title = PROJET.nom + " · Qualité de l'air";
+  $("lieu").textContent = PROJET.lieu;
+  $("frise").innerHTML = PROJET.etapes.map(e =>
+    `<li><div class="date">${esc(e.date)}</div><h3>${esc(e.titre)}</h3><p>${esc(e.texte)}</p></li>`).join("");
+  $("equipe").innerHTML = PROJET.equipe.map(m => {
+    const initiales = m.nom.split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase();
+    return `<div class="membre"><div class="avatar">${esc(initiales)}</div><div><b>${esc(m.nom)}</b><span>${esc(m.role)}</span></div></div>`;
+  }).join("");
+  $("legende-niveaux").innerHTML = NIVEAUX.map((n, i) =>
+    `<li><i style="background:var(--g${i})"></i><b>${n.nom}</b><span>${n.plage} µg/m³</span><span class="muted">${n.detail}</span></li>`).join("");
+}
+
+let carte = null;
+function initCarte() {
+  if (carte || !window.L) return;
+  carte = L.map("carte-lieu", { scrollWheelZoom: false }).setView([PROJET.lat, PROJET.lon], 14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(carte);
+  L.circleMarker([PROJET.lat, PROJET.lon], { radius: 10, color: "#fff", weight: 3, fillColor: "#0f766e", fillOpacity: 1 })
+    .addTo(carte).bindPopup(PROJET.nom);
+}
+
+// =====================================================================
+//  Onglets
+// =====================================================================
+const ONGLETS = ["aujourdhui", "courbes", "projet", "comprendre"];
+let ongletActif = "aujourdhui";
+
+function afficherOnglet(id, majUrl = true) {
+  if (!ONGLETS.includes(id)) id = "aujourdhui";
+  ongletActif = id;
+  ONGLETS.forEach(o => {
+    $("onglet-" + o).hidden = (o !== id);
+    const b = document.querySelector(`[data-onglet="${o}"]`);
+    b.setAttribute("aria-selected", o === id ? "true" : "false");
+    b.tabIndex = (o === id) ? 0 : -1;
+  });
+  if (majUrl) history.replaceState(null, "", "#" + id);
+  setTimeout(() => {
+    Object.values(graphes).forEach(g => g.resize());
+    if (id === "projet") { initCarte(); if (carte) carte.invalidateSize(); }
+  }, 0);
+  if (id === "courbes" && !courbes.charge) rafraichirCourbes();
+  id === "aujourdhui" ? animDemarrer() : animArreter();
+}
+
+document.querySelectorAll("[data-onglet]").forEach(b => {
+  b.addEventListener("click", () => afficherOnglet(b.dataset.onglet));
+  b.addEventListener("keydown", e => {
+    const i = ONGLETS.indexOf(b.dataset.onglet);
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const suivant = ONGLETS[(i + (e.key === "ArrowRight" ? 1 : ONGLETS.length - 1)) % ONGLETS.length];
+      afficherOnglet(suivant);
+      document.querySelector(`[data-onglet="${suivant}"]`).focus();
+    }
+  });
+});
+window.addEventListener("hashchange", () => afficherOnglet(location.hash.slice(1), false));
+
+// =====================================================================
+//  Thème, export
+// =====================================================================
+function majBoutonTheme() {
+  $("theme").textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙";
+}
+$("theme").addEventListener("click", () => {
+  const sombre = document.documentElement.dataset.theme === "dark";
+  document.documentElement.dataset.theme = sombre ? "light" : "dark";
+  try { localStorage.setItem("theme", sombre ? "light" : "dark"); } catch (e) {}
+  majBoutonTheme();
+  if (courbes.points.length) rendreGraphes(courbes.points, courbes.pmCompare.length ? {points:courbes.pmCompare} : null);
+});
+
+// Export : séparateur « ; » et virgule décimale, pour s'ouvrir directement dans Excel en français.
+function exporterCSV(pts) {
+  if (!pts.length) return;
+  const cols = ["pm1", "pm25", "pm10", "temp", "hum", "co2"];
+  const lignes = [["date", ...cols].join(";")];
+  pts.forEach(p => lignes.push([p.time, ...cols.map(c => typeof p[c] === "number" ? String(p[c]).replace(".", ",") : "")].join(";")));
+  const blob = new Blob(["\uFEFF" + lignes.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "mesures-capteur.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("csv").addEventListener("click", () => exporterCSV(donnees.points));
+$("csv-courbes").addEventListener("click", () => {
+  if (!courbes.pmCompare.length) return exporterCSV(courbes.points);
+  const champs=["pm1","pm25","pm10","temp","hum","co2"];
+  const lignes=[["date_UTC",...champs.flatMap(c=>["Nos_capteurs_"+c,"AtmoSud_"+c])]];
+  courbes.pmCompare.forEach(p=>lignes.push([p.time,...champs.flatMap(c=>[p[c],p["atmo_"+c]])].map(v=>v==null?"":String(v).replace(".",",")).join(";")));
+  const blob=new Blob(["\uFEFF"+lignes.map(r=>r.join(";")).join("\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="comparaison-nos-capteurs-AtmoSud.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+
+// =====================================================================
+//  Rafraîchissement : onglet « Aujourd'hui »
+// =====================================================================
+async function rafraichir() {
+  const etat = $("etat");
+  const periode = $("periode").value;
+  if (CLE === "") {
+    etat.className = "etat erreur";
+    etat.textContent = "Clé manquante : collez la clé du groupe dans la constante CLE au début du script.";
+    return;
+  }
+  try {
+    const points = await chargerMesures(periode, MOYENNE[periode]);
+    if (points.length === 0) {
+      etat.className = "etat";
+      etat.textContent = "Aucune mesure sur cette période : la carte envoie-t-elle ?";
+      return;
+    }
+    donnees.points = points;
+    donnees.periode = periode;
+    rendreHero(points);
+    rendreTuiles(points);
+
+    // AtmoSud publie au quart d’heure : on charge la même fenêtre temporelle,
+    // sans mélanger ses valeurs avec celles des capteurs AirCarto.
+    const heures = Number(periode.replace("-", "").replace("h", "")) || (periode === "-7d" ? 168 : 24);
+    const debutAtmo = new Date(Date.now() - heures * 3600000), finAtmo = new Date();
+    const specificationsAtmo = [["pm1","pm1"],["pm25","pm2.5"],["pm10","pm10"],["co2","co2"]];
+    const reponsesAtmo = await Promise.all(specificationsAtmo.map(async ([champ, polluant]) => {
+      try { return [champ, await chargerAtmoSud(debutAtmo, finAtmo, polluant)]; }
+      catch (e) { return [champ, []]; }
+    }));
+    donnees.atmoPoints = Object.fromEntries(reponsesAtmo);
+    rendreTuilesAtmo(donnees.atmoPoints);
+    rendreRecapitulatif(points, donnees.atmoPoints, periode);
+    rendreLegendeAir();
+
+    const derniere = new Date(points[points.length - 1].time);
+    const age = (Date.now() - derniere) / 60000;
+    etat.className = "etat";
+    etat.textContent = `Dernière mesure : ${derniere.toLocaleString("fr-FR")}.`;
+    if (age > 90) {
+      etat.className = "etat erreur";
+      etat.textContent += ` Attention : plus de ${Math.round(age / 60)} h sans mesure, la carte envoie-t-elle ?`;
+    }
+  } catch (erreur) {
+    etat.className = "etat erreur";
+    etat.textContent = "Erreur : " + erreur.message;
+  }
+}
+
+// =====================================================================
+//  Rafraîchissement : onglet « Courbes »
+// =====================================================================
+function remplirChampsDates() {
+  const fin = new Date(), debut = new Date(fin - courbes.heures * 3.6e6);
+  $("debut").value = versInput(debut);
+  $("fin").value = versInput(fin);
+}
+
+function marquerPreset() {
+  document.querySelectorAll("[data-preset]").forEach(b =>
+    b.setAttribute("aria-pressed", courbes.mode === "preset" && Number(b.dataset.preset) === courbes.heures ? "true" : "false"));
+}
+
+function debutQuartUTC(date) { return new Date(Math.floor(date.getTime()/900000)*900000); }
+function finQuartUTC(date) { return new Date(Math.ceil(date.getTime()/900000)*900000); }
+
+async function rafraichirCourbes() {
+  const etat = $("etat-courbes");
+  const erreur = msg => { etat.className = "etat erreur"; etat.textContent = msg; };
+  if (CLE === "") return erreur("Clé manquante : collez la clé du groupe dans la constante CLE au début du script.");
+
+  // En mode « raccourci », la fenêtre glisse jusqu'à maintenant
+  if (courbes.mode === "preset") remplirChampsDates();
+  const debut = new Date($("debut").value), fin = new Date($("fin").value);
+  if (isNaN(debut) || isNaN(fin)) return erreur("Choisissez une date et une heure de début et de fin.");
+  if (debut >= fin) return erreur("L'heure de début doit être avant l'heure de fin.");
+  if (debut > Date.now() || fin > Date.now()) return erreur("La période ne peut pas se terminer dans le futur.");
+  const limiteHistorique = Date.now() - 7*24*3600000;
+  if (debut < limiteHistorique) return erreur("La période personnalisée est limitée aux 7 derniers jours, durée déjà proposée par le capteur et l’API dans les raccourcis.");
+
+  const pas = $("pas").value === "auto" ? pasAuto(fin - debut) : $("pas").value;
+  try {
+    // Le serveur est interrogé depuis le début choisi jusqu'à maintenant, puis on garde la plage demandée.
+    const heures = Math.ceil((Date.now() - debut) / 3.6e6) + 1;
+    const tous = await chargerMesures("-" + heures + "h", pas);
+    const points = tous.filter(p => { const t = new Date(p.time); return t >= debut && t <= fin; });
+    courbes.points=points; courbes.debut=debut; courbes.fin=fin; courbes.pas=pas; courbes.charge=true;
+    if (!points.length) {
+      courbes.pmCompare=[]; courbes.pointsComparaison=[]; viderCourbes(); etat.className="etat";
+      etat.textContent="Aucune mesure de nos capteurs sur cette plage : la carte envoyait-elle ?"; return;
+    }
+    let atmoPoints={}, atmoErreur=null, comparaisonErreur=null, pointsComparaison=[];
+    // La fréquence du graphe (5 min, 15 min, 30 min ou 1 h) reste indépendante
+    // de la fréquence de comparaison, qui doit conserver assez de données pour
+    // calculer une moyenne réelle sur chaque quart d'heure UTC.
+    const debutDemande = "-" + heures + "h";
+    try {
+      try {
+        pointsComparaison = await chargerMesures(debutDemande, "1m");
+      } catch (e1) {
+        // Repli sur 5 min, fréquence également proposée par l'API/site.
+        pointsComparaison = await chargerMesures(debutDemande, "5m");
+        comparaisonErreur = "Fréquence 1 min indisponible : comparaison calculée à partir des mesures 5 min.";
+      }
+      pointsComparaison = pointsComparaison.filter(p => {
+        const t = new Date(p.time).getTime(); return Number.isFinite(t) && t >= +debut && t <= +fin;
+      });
+    } catch (e) {
+      comparaisonErreur = "Impossible de récupérer les mesures de nos capteurs assez fines pour la comparaison (1 min et 5 min).";
+    }
+    try {
+      // AtmoSud ne fournit pas de température ni d'humidité : ces paramètres
+      // ne sont donc ni demandés à l'API ni ajoutés aux comparaisons.
+      const specifications=[
+        ["pm1","pm1"],["pm25","pm2.5"],["pm10","pm10"],["co2","co2"]
+      ];
+      // AtmoSud attend le début du quart d'heure en UTC : on élargit la requête
+      // aux bornes pour ne pas perdre le premier ou le dernier quart complet.
+      const debutAtmo=debutQuartUTC(debut), finAtmo=finQuartUTC(fin);
+      const demandes=await Promise.all(specifications.map(async ([champ,nom])=>{
+        try{return [champ,await chargerAtmoSud(debutAtmo,finAtmo,nom),null];}
+        catch(e){return [champ,[],e.message];}
+      }));
+      demandes.forEach(([champ,mesures])=>atmoPoints[champ]=mesures);
+      const erreursParam=demandes.filter(([champ,mesures,erreur])=>erreur||!mesures.length);
+      $("atmo-temp-note").textContent="Données de température provenant uniquement de nos capteurs Air’ondelle.";
+      $("atmo-hum-note").textContent="Données d’humidité provenant uniquement de nos capteurs Air’ondelle.";
+      $("atmo-co2-note").textContent=atmoPoints.co2.length?"CO₂ AtmoSud Longchamp disponible ; comparaison sur les quarts d’heure communs avec les ModuleAir.":"Aucune mesure CO₂ AtmoSud renvoyée sur cette période.";
+    } catch(e) { atmoErreur=e.message; }
+    courbes.atmoPoints=atmoPoints;
+    courbes.pointsComparaison=pointsComparaison;
+    const debutComplet= Math.ceil(debut.getTime()/900000)*900000;
+    const finComplet= Math.floor(fin.getTime()/900000)*900000;
+    const comparaison=construireComparaison(pointsComparaison,atmoPoints,debutComplet,finComplet);
+    courbes.pmCompare=comparaison.points;
+    rendreGraphes(points,comparaison);
+    const derniere=new Date(points[points.length-1].time);
+    etat.className=atmoErreur?"etat erreur":"etat";
+    if(atmoErreur) {
+      etat.textContent=`Mesures de nos capteurs chargées (${points.length} points), mais AtmoSud n’a pas pu être récupéré : ${atmoErreur}. Les courbes de nos capteurs restent affichées.`;
+      $("atmo-note").textContent="AtmoSud indisponible. Vérifie la connexion à l’API et ses autorisations CORS.";
+    } else {
+      const c=comparaison.comptes;
+      etat.textContent=`Quarts d’heure communs UTC : PM1 ${c.pm1}, PM2.5 ${c.pm25}, PM10 ${c.pm10}, CO₂ ${c.co2}.`;
+      if(comparaisonErreur) etat.textContent += " " + comparaisonErreur;
+      $("atmo-note").textContent="Station AtmoSud Marseille_Longchamp (FR03043). Comparaison faite avec les moyennes de nos capteurs calculées sur les mêmes quarts d’heure UTC complets de 15 min. Les dernières mesures AtmoSud peuvent être provisoires et corrigées ultérieurement.";
+    }
+    const age=(Date.now()-derniere)/60000;
+    if(courbes.mode==="preset"&&age>90){etat.className="etat erreur";etat.textContent+=` Attention : plus de ${Math.round(age/60)} h sans mesure de nos capteurs.`;}
+  } catch (e) {
+    erreur("Erreur : " + e.message);
+  }
+}
+
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+  courbes.mode = "preset"; courbes.heures = Number(b.dataset.preset);
+  $("mode-perso").setAttribute("aria-pressed","false");
+  marquerPreset(); rafraichirCourbes();
+}));
+$("mode-perso").addEventListener("click",()=>{
+  courbes.mode="perso"; $("mode-perso").setAttribute("aria-pressed","true");
+  document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed","false"));
+  if(!$("debut").value || !$("fin").value) remplirChampsDates();
+  rafraichirCourbes();
+});
+["debut", "fin"].forEach(id => $(id).addEventListener("change", () => {
+  courbes.mode = "perso"; $("mode-perso").setAttribute("aria-pressed","true"); marquerPreset(); rafraichirCourbes();
+}));
+$("pas").addEventListener("change", rafraichirCourbes);
+$("champ-scatter").addEventListener("change",()=>rendreNuage($("champ-scatter").value));
+
+// ---------- Démarrage ----------
+rendreProjet();
+majBoutonTheme();
+animInit();
+construireAxes();
+remplirChampsDates();
+marquerPreset();
+afficherOnglet(location.hash.slice(1) || "aujourdhui", false);
+$("periode").addEventListener("change", rafraichir);
+rafraichir();
+// Mise à jour toutes les minutes (l'onglet Courbes ne bouge pas si on a choisi des dates précises)
+setInterval(() => {
+  rafraichir();
+  if (courbes.charge && courbes.mode === "preset") rafraichirCourbes();
+}, 60 * 1000);
+</script>
+</body>
+</html>
